@@ -33,7 +33,8 @@ The first screen, **PVAutonomy Setup**, offers two entries. Choose
 4. **Device already exists** — appears only if a device with the same name is
    already in Home Assistant. Continuing means building firmware for exactly
    that device; for a new device, go back and choose a different location or
-   number.
+   number. For a firmware update, see
+   [Updating the firmware of a running controller](LOCAL-ESPHOME-SELF-BUILD.md#updating-the-firmware-of-a-running-controller).
 5. **Wi-Fi for the device** — appears only if your ESPHome `secrets.yaml`
    has no `wifi_ssid` or no `wifi_password` yet. Enter the name and password
    of your 2.4 GHz network. See "What the wizard writes" below.

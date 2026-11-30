@@ -234,6 +234,9 @@ def generate_device_yaml(
         # 8b. Read-back transactions for controls that opt in (PD-17/C2)
         _add_readback_transactions(base, registry)
 
+        # 8c. Write sequences for controls that carry one (A-2c GO-2b)
+        _add_write_sequences(base, registry)
+
         # 9. Render to YAML string
         yaml_content = yaml.dump(
             base, Dumper=_PvaDumper, default_flow_style=False,
@@ -952,6 +955,347 @@ def _add_readback_transactions(config: dict, registry: dict) -> None:
         "then": [{"lambda": _LiteralStr("".join(blocks).rstrip("\n"))}]
     }
     _LOGGER.info("Read-back hooks emitted for %d control(s)", len(blocks))
+
+
+# Buckets that can carry ``write_sequence``, as (generated-config key, registry key).
+_WRITE_SEQUENCE_BUCKETS: tuple[tuple[str, str], ...] = (
+    ("number", "numbers"),
+    ("switch", "switches"),
+    ("select", "selects"),
+)
+
+_WRITE_SEQUENCE_KEYS = frozenset({"before", "after", "refuse_on"})
+_WRITE_STEP_KEYS = frozenset({
+    "address", "value", "value_by_option", "value_from",
+    "only_when_written", "only_when_select", "zero_unless_differs",
+})
+_WRITE_VALUE_KEYS = ("value", "value_by_option", "value_from")
+
+
+def _is_u16(value: Any) -> bool:
+    """A raw register value: an int (never a bool) in 0..65535."""
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 65535
+
+
+# Value types that ESPHome writes as one register (``number_to_payload``,
+# ``modbus_helpers.h:359-374``, ESPHome 2026.8.1). The lambda's own commands
+# always write one register, so a number it writes or reads must be one of these.
+_ONE_REGISTER_VALUE_TYPES = frozenset({"U_WORD", "S_WORD"})
+
+
+def _is_one_register(emitted_entry: dict) -> bool:
+    """True if ESPHome writes this number's value as one register."""
+    value_type = emitted_entry.get("value_type", "U_WORD")
+    return isinstance(value_type, str) and value_type in _ONE_REGISTER_VALUE_TYPES
+
+
+def _shown(value: Any) -> str:
+    """A registry value as it may appear in an error message.
+
+    Only short ints and strings are echoed; any other value is named by its
+    type, so a message never carries a whole dict or list.
+    """
+    text = repr(value)
+    if isinstance(value, (int, str)) and len(text) <= 40:
+        return text
+    return f"<{type(value).__name__}>"
+
+
+def _write_command(address: int, value_expr: str) -> str:
+    """C++ that queues one FC16 write of ``value_expr`` to ``address``.
+
+    The same form ESPHome uses for its own write with ``use_write_multiple``
+    (``modbus_number.cpp:72-77``, ``modbus_switch.cpp:101-104``, 2026.8.1).
+    ``id(inverter)`` is passed as-is, never ``&id(inverter)``; see
+    :func:`_readback_lambda_block`.
+    """
+    return (
+        "id(inverter).queue_command(esphome::modbus_controller::ModbusCommandItem::"
+        f"create_write_multiple_command(id(inverter), {address}, 1, "
+        f"std::vector<uint16_t>{{{value_expr}}}));"
+    )
+
+
+def _write_sequence_lambda(
+    cfg_key: str, entry: dict, emitted_entry: dict, emitted: dict[str, dict[str, dict]],
+) -> str:
+    """C++ body of the ``write_lambda`` for one emitted entry (A-2c GO-2b).
+
+    ``emitted`` maps each generated-config key to ``{id: emitted entry}``: the
+    entities that survived the tier, version and ``generator_skip`` gates.
+    Raises :class:`YamlGenerationError` for anything it cannot build exactly.
+    """
+    own_id = str(entry.get("id"))
+    where = f"write_sequence of '{own_id}'"
+    seq = entry.get("write_sequence")
+    if not isinstance(seq, dict) or not seq or set(seq) - _WRITE_SEQUENCE_KEYS:
+        raise YamlGenerationError(
+            f"{where}: needs 'before', 'after' and/or 'refuse_on' and nothing else"
+        )
+    for phase in seq:
+        if not isinstance(seq[phase], list) or not seq[phase]:
+            raise YamlGenerationError(f"{where}: '{phase}' must be a non-empty list")
+    if emitted_entry.get("use_write_multiple") is not True:
+        raise YamlGenerationError(f"{where}: needs use_write_multiple: true")
+    if "on_value" in entry or "off_value" in entry:
+        raise YamlGenerationError(f"{where}: cannot be combined with on_value/off_value")
+    if cfg_key == "number" and "multiply" in emitted_entry:
+        raise YamlGenerationError(f"{where}: a number needs scale 1")
+    if cfg_key == "number" and "after" in seq and not _is_one_register(emitted_entry):
+        raise YamlGenerationError(
+            f"{where}: a number with 'after' needs value_type U_WORD or S_WORD"
+        )
+    if cfg_key == "select" and "after" in seq:
+        raise YamlGenerationError(f"{where}: a select takes only 'before'")
+    if "refuse_on" in seq and cfg_key not in ("switch", "select"):
+        raise YamlGenerationError(f"{where}: refuse_on needs a switch or a select")
+    own_address = int(emitted_entry["address"])
+
+    checks: list[str] = []
+    checked: set[str] = set()
+    switch_refs: list[str] = []
+
+    def ref_value(ref: Any, phase: str) -> str:
+        if not isinstance(ref, str):
+            raise YamlGenerationError(f"{where}: {phase} step: value_from needs an entity id")
+        if ref == own_id:
+            raise YamlGenerationError(f"{where}: {phase} step refers to the entry itself")
+        if ref in emitted["number"]:
+            if "multiply" in emitted["number"][ref]:
+                raise YamlGenerationError(f"{where}: value_from '{ref}' needs scale 1")
+            if not _is_one_register(emitted["number"][ref]):
+                raise YamlGenerationError(
+                    f"{where}: value_from '{ref}' needs value_type U_WORD or S_WORD"
+                )
+            if ref not in checked:
+                checked.add(ref)
+                checks.append(
+                    f"if (!id({ref}).has_state() || std::isnan(id({ref}).state)) return {{}};"
+                )
+            return f"static_cast<uint16_t>(std::lround(id({ref}).state))"
+        if ref in emitted["switch"]:
+            # No has_state() guard: ESPHome 2026.8.2 Switch::publish_state never
+            # sets the flag (switch.cpp:56-68), so a guard would always return.
+            switch_refs.append(ref)
+            return f"static_cast<uint16_t>(id({ref}).state ? 1 : 0)"
+        raise YamlGenerationError(
+            f"{where}: value_from '{ref}' is no number or switch in this firmware"
+        )
+
+    def select_index(cond: Any, where_step: str, field: str) -> tuple[str, int]:
+        """The select an ``{id, raw}`` condition names and the index of its raw value."""
+        if not isinstance(cond, dict) or set(cond) != {"id", "raw"}:
+            raise YamlGenerationError(f"{where}: {where_step}: {field} needs id and raw")
+        if not isinstance(cond["id"], str):
+            raise YamlGenerationError(f"{where}: {where_step}: {field}.id needs an id")
+        sel = emitted["select"].get(cond["id"])
+        if sel is None:
+            raise YamlGenerationError(
+                f"{where}: {field} '{cond['id']}' is no select in this firmware"
+            )
+        raws = list(sel["optionsmap"].values())
+        if not _is_u16(cond["raw"]) or cond["raw"] not in raws:
+            raise YamlGenerationError(
+                f"{where}: {field} raw {_shown(cond['raw'])} is no option of '{cond['id']}'"
+            )
+        return cond["id"], raws.index(cond["raw"])
+
+    def select_condition(cond: Any, phase: str) -> str:
+        sel_id, index = select_index(cond, f"{phase} step", "only_when_select")
+        return (
+            f"id({sel_id}).active_index().has_value() && "
+            f"*id({sel_id}).active_index() == {index}"
+        )
+
+    def differs_condition(ids: Any, where_step: str, field: str) -> str:
+        """C++ condition: both numbers have a value and the values differ.
+
+        The entry's own number stands for ``x``, the value being written.
+        """
+        if (not isinstance(ids, list) or len(ids) != 2
+                or not all(isinstance(i, str) for i in ids) or ids[0] == ids[1]):
+            raise YamlGenerationError(
+                f"{where}: {where_step}: {field} needs two different entity ids"
+            )
+        known: list[str] = []
+        operands: list[str] = []
+        for ref in ids:
+            if ref == own_id:
+                if cfg_key != "number" or field != "zero_unless_differs":
+                    raise YamlGenerationError(
+                        f"{where}: {where_step}: {field} refers to the entry itself"
+                    )
+                if not _is_one_register(emitted_entry):
+                    raise YamlGenerationError(
+                        f"{where}: {field} '{ref}' needs value_type U_WORD or S_WORD"
+                    )
+                operands.append("std::lround(x)")
+                continue
+            num = emitted["number"].get(ref)
+            if num is None:
+                raise YamlGenerationError(
+                    f"{where}: {field} '{ref}' is no number in this firmware"
+                )
+            if "multiply" in num:
+                raise YamlGenerationError(f"{where}: {field} '{ref}' needs scale 1")
+            if not _is_one_register(num):
+                raise YamlGenerationError(
+                    f"{where}: {field} '{ref}' needs value_type U_WORD or S_WORD"
+                )
+            known.append(f"id({ref}).has_state() && !std::isnan(id({ref}).state)")
+            operands.append(f"std::lround(id({ref}).state)")
+        return " && ".join(known + [f"{operands[0]} != {operands[1]}"])
+
+    def refuse_lines() -> list[str]:
+        lines: list[str] = []
+        for rule in seq.get("refuse_on", []):
+            if cfg_key == "select":
+                # A select refuses one of its own options (A-2c E17 Teil 4).
+                if not isinstance(rule, dict) or set(rule) != {"option", "unless_differs"}:
+                    raise YamlGenerationError(
+                        f"{where}: refuse_on rule in a select needs option and unless_differs"
+                    )
+                raws = list(emitted_entry["optionsmap"].values())
+                if not _is_u16(rule["option"]) or rule["option"] not in raws:
+                    raise YamlGenerationError(
+                        f"{where}: refuse_on option {_shown(rule['option'])} "
+                        f"is no option of '{own_id}'"
+                    )
+                cond = differs_condition(rule["unless_differs"], "refuse_on", "unless_differs")
+                lines.append(f"if (value == {rule['option']} && !({cond})) return {{}};")
+                continue
+            if not isinstance(rule, dict) or len(rule) != 1 or not (
+                    set(rule) <= {"when_select", "unless_differs"}):
+                raise YamlGenerationError(
+                    f"{where}: refuse_on rule needs exactly one of when_select, unless_differs"
+                )
+            if "when_select" in rule:
+                sel_id, index = select_index(rule["when_select"], "refuse_on", "when_select")
+                lines.append(
+                    f"if (x && (!id({sel_id}).active_index().has_value() || "
+                    f"*id({sel_id}).active_index() == {index})) return {{}};"
+                )
+            else:
+                cond = differs_condition(rule["unless_differs"], "refuse_on", "unless_differs")
+                lines.append(f"if (x && !({cond})) return {{}};")
+        return lines
+
+    def step_lines(phase: str) -> list[str]:
+        lines: list[str] = []
+        for step in seq.get(phase, []):
+            if not isinstance(step, dict) or set(step) - _WRITE_STEP_KEYS:
+                raise YamlGenerationError(f"{where}: {phase} step has an unknown key")
+            sources = [k for k in _WRITE_VALUE_KEYS if k in step]
+            if len(sources) != 1:
+                raise YamlGenerationError(
+                    f"{where}: {phase} step needs exactly one of value, value_by_option, value_from"
+                )
+            address = step.get("address")
+            if not _is_u16(address) or address == own_address:
+                raise YamlGenerationError(
+                    f"{where}: {phase} step address {_shown(address)} is invalid or the entry's own"
+                )
+            conds: list[str] = []
+            if "only_when_written" in step:
+                written = step["only_when_written"]
+                if cfg_key != "switch" or not isinstance(written, bool):
+                    raise YamlGenerationError(
+                        f"{where}: only_when_written needs a switch and true or false"
+                    )
+                conds.append("x" if written else "!x")
+            if "only_when_select" in step:
+                conds.append(select_condition(step["only_when_select"], phase))
+            zero_cond = None
+            if "zero_unless_differs" in step:
+                zero_cond = differs_condition(
+                    step["zero_unless_differs"], f"{phase} step", "zero_unless_differs"
+                )
+
+            def gated(value_expr: str) -> str:
+                if zero_cond is None or value_expr == "0":
+                    return value_expr
+                return f"static_cast<uint16_t>(({zero_cond}) ? {value_expr} : 0)"
+
+            if sources[0] == "value_by_option":
+                mapping = step["value_by_option"]
+                if cfg_key != "select":
+                    raise YamlGenerationError(f"{where}: value_by_option needs a select")
+                raws = list(emitted_entry["optionsmap"].values())
+                if (not isinstance(mapping, dict)
+                        or set(mapping) != {str(r) for r in raws}
+                        or not all(_is_u16(v) for v in mapping.values())):
+                    raise YamlGenerationError(
+                        f"{where}: value_by_option must give one raw value for each option"
+                    )
+                for raw in raws:
+                    lines.append(
+                        " ".join(["if", f"({' && '.join([f'value == {raw}'] + conds)})",
+                                  _write_command(address, gated(str(mapping[str(raw)])))])
+                    )
+                continue
+            if sources[0] == "value":
+                if not _is_u16(step["value"]):
+                    raise YamlGenerationError(f"{where}: {phase} step value {_shown(step['value'])} is no raw value")
+                expr = str(step["value"])
+            else:
+                expr = ref_value(step["value_from"], phase)
+            cmd = _write_command(address, gated(expr))
+            lines.append(f"if ({' && '.join(conds)}) {cmd}" if conds else cmd)
+        return lines
+
+    refuse = refuse_lines()
+    before = step_lines("before")
+    after = step_lines("after")
+    if switch_refs and not checked:
+        # The guard of a number covers the first read after the start. A switch
+        # has none (see ref_value), so a sequence needs a number reference too.
+        raise YamlGenerationError(
+            f"{where}: value_from '{switch_refs[0]}' is a switch and the sequence "
+            "refers to no number; a switch has no read check, so it needs a number too"
+        )
+    if cfg_key == "select":
+        return "\n".join(refuse + checks + before + ["return value;"])
+    if not after:
+        return "\n".join(refuse + checks + before + ["return x;"])
+    own_expr = (
+        "static_cast<uint16_t>(std::lround(x))" if cfg_key == "number"
+        else "static_cast<uint16_t>(x ? 1 : 0)"
+    )
+    return "\n".join(
+        refuse + checks + before + [_write_command(own_address, own_expr)] + after
+        + ["item->publish_state(x);", "return {};"]
+    )
+
+
+def _add_write_sequences(config: dict, registry: dict) -> None:
+    """Give each emitted control with ``write_sequence`` its ``write_lambda``.
+
+    Runs after :func:`_add_registers`, like the read-back step, so it sees only
+    what the tier, version and ``generator_skip`` gates emitted. An entry that
+    was not emitted gets nothing. An emitted entry whose sequence refers to an
+    entity that was not emitted stops generation (Codex F1 on #385).
+    """
+    regs = registry.get("registers")
+    if not isinstance(regs, dict):
+        return
+    emitted: dict[str, dict[str, dict]] = {}
+    for cfg_key, _reg_key in _WRITE_SEQUENCE_BUCKETS:
+        bucket = config.get(cfg_key)
+        emitted[cfg_key] = {
+            e["id"]: e for e in (bucket if isinstance(bucket, list) else [])
+            if isinstance(e, dict) and e.get("id")
+        }
+    for cfg_key, reg_key in _WRITE_SEQUENCE_BUCKETS:
+        raw_entries = regs.get(reg_key)
+        for entry in raw_entries if isinstance(raw_entries, list) else []:
+            if not isinstance(entry, dict) or "write_sequence" not in entry:
+                continue
+            emitted_entry = emitted[cfg_key].get(entry.get("id"))
+            if emitted_entry is None:
+                continue
+            emitted_entry["write_lambda"] = _LiteralStr(
+                _write_sequence_lambda(cfg_key, entry, emitted_entry, emitted)
+            )
 
 
 def _emit_derived_watt_sensors(

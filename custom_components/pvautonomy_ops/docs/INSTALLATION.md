@@ -22,7 +22,7 @@ status, license and security policy:
 | Controller | DFRobot Edge101 (DFR0886) |
 | Inverter | Growatt SPH10K or Growatt MIC600 (see below) |
 | Home Assistant | with the **ESPHome Device Builder** add-on, or the ESPHome command-line tool on a computer to which you copy the device configuration and its four `secrets.yaml` entries (see the self-build guide, step 9) |
-| ESPHome | **2026.8.0 or newer** — the generated device configuration requires it |
+| ESPHome | **2026.8.0 or newer** — the generated device configuration requires it. Tested with 2026.8.2; for 2026.9.0 and newer see [Known limitations](KNOWN-LIMITATIONS.md#esphome-version) |
 | Browser | a Chromium-based browser (Chrome, Edge, Chromium, Brave) if you flash from the Device Builder |
 | Cable | a USB **data** cable for the first flash |
 | Network | a 2.4 GHz Wi-Fi network — the controller has no 5 GHz radio |
@@ -101,7 +101,8 @@ middle, in [LOCAL-ESPHOME-SELF-BUILD.md](LOCAL-ESPHOME-SELF-BUILD.md).
 
 An update of the integration does not change the firmware on your controller.
 If a release needs new firmware, its release notes say so, and you rebuild
-and reflash it yourself as described in the self-build guide.
+and install it yourself:
+[Updating the firmware of a running controller](LOCAL-ESPHOME-SELF-BUILD.md#updating-the-firmware-of-a-running-controller).
 
 ---
 

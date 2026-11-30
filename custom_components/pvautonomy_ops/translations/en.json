@@ -77,7 +77,7 @@
       },
       "local_yaml_confirm_existing": {
         "title": "Device already exists",
-        "description": "A device named `{device_name}` already exists in this Home Assistant, and\nthe settings you entered produce the same node name `{node_name}`.\n\nContinuing means building firmware for **exactly this device** — that is\nwhat a deliberate re-flash looks like, and it is fine if that is what you\nwant.\n\nFor a **new** device, go back and choose a different site or device\nnumber. Otherwise the new firmware would carry the identity of the device\nabove.\n",
+        "description": "A device named `{device_name}` already exists in this Home Assistant, and\nthe settings you entered produce the same node name `{node_name}`.\n\nContinuing means building firmware for **exactly this device** — that is\nwhat a deliberate re-flash looks like, and it is fine if that is what you\nwant.\n\nFor a **new** device, go back and choose a different site or device\nnumber. Otherwise the new firmware would carry the identity of the device\nabove.\n\nTo update a running controller you need no USB cable: install the new\nfirmware wirelessly in the ESPHome Device Builder. If PVAutonomy already\nlists the controller, you do not adopt it again.\n",
         "data": {
           "confirm_rebuild": "Yes, rebuild firmware for this existing device"
         }
@@ -216,7 +216,7 @@
       "managed_build_not_configured": "Firmware builds are not yet active for your account. Contact your PVAutonomy provider to activate the managed build service.",
       "local_build_install_not_available": "The supported free local build and installation path is not available in this version yet. Setup stopped safely; it did not use a Managed service, hosted proxy, or manual YAML export.",
       "local_yaml_exported": "Local ESPHome YAML exported. Build and flash the device with ESPHome, then return to register the running device.",
-      "local_yaml_target_exists": "A file named `{node_name}.yaml` already exists in `/config/esphome/`.\nSetup stopped without touching it — it may be a device configuration\nyou edited.\n\nWhat you can do: rename or remove the existing file in the ESPHome\nDevice Builder, or run setup again with a different site or device\nnumber.",
+      "local_yaml_target_exists": "A file named `{node_name}.yaml` already exists in `/config/esphome/`.\nSetup stopped without touching it — it may be a device configuration\nyou edited.\n\nTo update the firmware of this controller: archive the file in the\nESPHome Device Builder (three-dot menu, **Archive**) and run setup again.\nDo not use **Rename hostname** there: it builds the firmware under a new\nname and installs it on the controller.\n\nFor a new controller: run setup again with a different site or device\nnumber.",
       "local_yaml_generation_failed": "The device YAML for `{node_name}` could not be generated, so nothing was written and there is no file to build. Setup stopped here rather than report success.\n\nError: {error}\n\nWhat you can do: check the Home Assistant log for `pvautonomy_ops` for the full traceback, confirm you picked the right manufacturer and inverter model, and start the setup again. If it keeps failing for a supported model, please report it with that log excerpt — do not include your `secrets.yaml`.",
       "local_yaml_write_failed": "The device YAML for `{node_name}` was generated but could not be saved to `/config/esphome/`, so there is no file to build. Setup stopped here rather than report success.\n\nError: {error}\n\nWhat you can do: check that the `/config` directory is writable and has free space, then start the setup again. With the File Editor add-on, Samba, or Terminal/SSH you can verify the `esphome` folder yourself.",
       "local_secrets_write_failed": "Your ESPHome `secrets.yaml` could not be prepared, so the entries the build needs are not in place and there is no point generating a device YAML. Setup stopped here rather than report success. Nothing in that file was changed.\n\nError: {error}\n\nWhat you can do: check that `/config/esphome/` is writable and has free space, and that `secrets.yaml` there is valid YAML — one `name: value` per line. With the File Editor add-on, Samba, or Terminal/SSH you can open it yourself. Then start the setup again.",
@@ -253,6 +253,17 @@
       },
       "battery_first_activate": {
         "name": "Activate Battery First"
+      },
+      "grid_first_schedule_enabled_draft": {
+        "name": "Schedule Enabled (draft)"
+      }
+    },
+    "time": {
+      "grid_first_timeslot_1_start_time": {
+        "name": "Grid First Slot 1 Start"
+      },
+      "grid_first_timeslot_1_stop_time": {
+        "name": "Grid First Slot 1 Stop"
       }
     }
   },
@@ -456,6 +467,9 @@
     },
     "device_ownership_ambiguous": {
       "message": "Device “{device_name}” is claimed by more than one PVAutonomy entry ({entries}). Call the service again with an explicit entry_id, or remove the duplicate entry."
+    },
+    "grid_first_start_equals_stop": {
+      "message": "Start and stop must differ."
     }
   }
 }
