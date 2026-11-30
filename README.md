@@ -20,16 +20,17 @@ setup wizard takes care of the device-specific part:
 
 Tested in our test setup: an Edge101 connected to a real Growatt SPH10K, with
 firmware from this integration's configuration generator (tier `extended`),
-built with ESPHome 2026.8.2 in September 2026. Checked there:
+built with ESPHome 2026.8.2. Checked there:
 
-- Reading the measurements: PV, AC output, battery, grid, load and energy
-  counters
-- Restarting the controller while the inverter runs
-- Limiting the output power (active power rate)
+- With the firmware of November 2026: the operating mode (Load First,
+  Battery First, Grid First), and Grid First slot 1 with its discharge power
+  and stop SoC
+- With the firmware of September 2026: reading the measurements (PV, AC
+  output, battery, grid, load and energy counters), restarting the controller
+  while the inverter runs, and limiting the output power (active power rate)
 
-Changing the other settings — export limit, operating mode, and the Battery
-First, Load First and Grid First settings — is not yet checked with this
-firmware.
+The export limit and the Battery First and Load First settings are not yet
+checked with current firmware.
 [Known limitations](custom_components/pvautonomy_ops/docs/KNOWN-LIMITATIONS.md)
 lists each of them.
 
@@ -39,8 +40,8 @@ on hardware.
 ## Requirements
 
 - A DFRobot Edge101 (DFR0886) and a Growatt SPH10K or MIC600.
-- Home Assistant, and ESPHome **2026.8.0 or newer**: the ESPHome Device
-  Builder add-on or the ESPHome command-line tool.
+- Home Assistant, and ESPHome **2026.8.0 or newer** (tested with 2026.8.2):
+  the ESPHome Device Builder add-on or the ESPHome command-line tool.
 - A USB data cable for the first flash, and a 2.4 GHz Wi-Fi network.
 
 The complete list is in the installation guide.
