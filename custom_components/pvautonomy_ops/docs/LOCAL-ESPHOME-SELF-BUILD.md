@@ -12,7 +12,9 @@ firmware for you, so the manual steps below are the path, not a workaround.
 - ESPHome basic knowledge
 - ESPHome **≥ 2026.8.0** — the generated device YAML uses the 2026.8
   `modbus_controller` API (read-back after every control write) and paces
-  Modbus via `modbus.turnaround_time`; it has been compiled with 2026.8.x.
+  Modbus via `modbus.turnaround_time`; it has been compiled with 2026.8.x
+  and tested on hardware with 2026.8.2. For 2026.9.0 and newer see
+  [Known limitations](KNOWN-LIMITATIONS.md#esphome-version).
 - The ESPHome Device Builder add-on — the wizard writes the device YAML into the
   directory it manages, so you no longer need file access for the YAML itself.
   File Editor, Samba, or Terminal/SSH are only needed if you maintain
@@ -277,6 +279,58 @@ itself is in the file.
 
 ---
 
+## Updating the firmware of a running controller
+
+When the release notes ask for new firmware, you generate the device
+configuration again with the updated integration, and install it over Wi-Fi.
+While the controller is online you need no USB cable.
+
+1. Update the integration, restart Home Assistant and reload the browser tab
+   ([Update](INSTALLATION.md#update)).
+2. Open the ESPHome Device Builder. If you edited the configuration by hand,
+   keep a copy first: on the controller's card, ⋮ → **Download YAML**.
+3. On the same card, ⋮ → **Archive**. The controller keeps running; only its
+   configuration moves to the archive. This makes room for the new one, because
+   the wizard never overwrites an existing configuration.
+   **Do not use Rename hostname**, in the same menu: it builds the firmware
+   under a new name and installs it on the controller.
+4. Settings → Devices & Services → Add Integration → PVAutonomy → **Set up a
+   new controller**. Enter the same model, location and device number as
+   before; together they form the name of the configuration, for example
+   `sph10k-home-02`.
+5. On the screen **Device already exists**, check that it names your
+   controller, tick **Yes, rebuild firmware for this existing device** and
+   submit. If this screen does not appear, location or number do not match the
+   controller: close the wizard, delete the configuration it may have created
+   in the Device Builder, and start again at step 4.
+6. Submit **Ready to Flash**. What it says about the USB cable and about
+   adopting the controller is for a first setup; an update needs neither.
+   Your entries in `secrets.yaml` stay as they are.
+7. Back in the Device Builder: ⋮ → **Validate**, then ⋮ → **Install**, and
+   choose the option that installs wirelessly. The build takes longer than
+   usual, because archiving removed the earlier build files.
+8. When the controller is back, rebuild its dashboard: **PVAutonomy** in the
+   sidebar → **Maintenance** → **Refresh device dashboard**.
+
+- **Archive reports that an archived configuration with the same name exists:**
+  it is usually from an earlier update. Open the menu ⋮ at the top right of the Device
+  Builder → **Archived devices**, choose **Delete permanently** for that copy,
+  and archive again.
+- **Going back to the previous configuration,** before step 7: delete the new
+  one (⋮ → **Delete**), then ⋮ at the top right → **Archived devices** →
+  **Unarchive**.
+- **The previous configuration used the generic names** `api_encryption_key`
+  and `ota_password`
+  ([Secret names](#secret-names-are-bound-to-the-device)): the wizard then
+  generates a new pair for this controller, and the running firmware does not
+  accept a wireless installation with it. Install over USB this once, as in
+  step 9 of the first setup. Home Assistant may then need the new encryption
+  key, as in step 11.
+- **The controller is offline:** install over USB instead, as in step 9 of the
+  first setup.
+
+---
+
 ## Example generated filename
 
 Given the following wizard inputs:
@@ -315,7 +369,8 @@ Two of the four are bound to the device's node name, so a second self-built
 device gets its own pair rather than sharing one key with the first. The
 excerpt below shows which is which.
 
-> **If you generated a device YAML with an earlier release,** regenerate it.
+> **If you generated a device YAML with an earlier release,** regenerate it
+> ([how](#updating-the-firmware-of-a-running-controller)).
 > Device configurations from earlier releases could contain a fallback access
 > point whose password was the same in every generated file, together with a
 > captive portal and a web server without authentication. The current
@@ -574,8 +629,13 @@ Home Assistant instance.
 **Setup stops with "a file named ... already exists"**
 - A device YAML with that node name is already in `/config/esphome/`.
   PVAutonomy never overwrites it — it may be a configuration you edited.
-- Rename or remove the existing file in the ESPHome Device Builder, or run the
-  wizard again with a different site name or device number.
+- To update this controller, archive the file in the ESPHome Device Builder and
+  run the wizard again — see
+  [Updating the firmware of a running controller](#updating-the-firmware-of-a-running-controller).
+  Do not use **Rename hostname** there: it builds the firmware under a new name
+  and installs it on the controller.
+- For a new controller, run the wizard again with a different site name or
+  device number.
 
 **ESPHome compile fails**
 - Confirm `secrets.yaml` contains all four entries: `wifi_ssid`,

@@ -49,6 +49,12 @@ _PRIORITY_CONTROL_LOAD_FIRST = "Load First"
 _PRIORITY_CONTROL_BATTERY_FIRST = "Battery First"
 _GRID_FIRST_ACTIVATE = "Grid First"
 _COMMIT_SETTLE_SECONDS = 15.0
+# [A-2c E17] Apply refuses a window whose start equals its stop (operator
+# decision 2026-11-18). With Schedule Enabled on, such a window runs Grid
+# First for about one minute every day (M14, Bench 05). The English text is
+# the fallback; the catalogues carry it under ``exceptions``.
+_TK_GRID_FIRST_START_EQUALS_STOP = "grid_first_start_equals_stop"
+_GRID_FIRST_START_EQUALS_STOP_MSG = "Start and stop must differ."
 _GRID_FIRST_SCHEDULE_DRAFT_INSTANCES: "WeakValueDictionary[str, PVAutonomyGridFirstScheduleEnabledDraft]" = (
     WeakValueDictionary()
 )
@@ -288,6 +294,7 @@ class PVAutonomyGridFirstScheduleEnabledDraft(SwitchEntity, RestoreEntity):
     """
 
     _attr_entity_category = EntityCategory.CONFIG
+    _attr_has_entity_name = True
 
     def __init__(
         self,
@@ -303,7 +310,7 @@ class PVAutonomyGridFirstScheduleEnabledDraft(SwitchEntity, RestoreEntity):
         self.entity_id = f"switch.{device_name}_grid_first_schedule_enabled_draft"
         self._attr_unique_id = f"{device_name}_grid_first_schedule_enabled_draft"
         self._attr_suggested_object_id = f"{device_name}_grid_first_schedule_enabled_draft"
-        self._attr_name = "Schedule Enabled"
+        self._attr_translation_key = "grid_first_schedule_enabled_draft"
         self._attr_icon = "mdi:calendar-check"
         self._attr_is_on = False
         self._attr_available = False
@@ -512,7 +519,8 @@ async def async_commit_grid_first_draft(
     in Growatt-like order so the inverter sees a coherent Grid First setup.
     Fail-closed: a missing write target or a missing/invalid required input
     raises HomeAssistantError BEFORE any service call is issued, so no part
-    of the bundle is written.
+    of the bundle is written. A start equal to the stop raises the same way,
+    with a translated message, whether Schedule Enabled is on or off (E17).
     """
     priority_entity_id = f"select.{device_name}_priority_control_device"
     discharge_rate_entity_id = f"number.{device_name}_grid_first_discharge_power_rate_device"
@@ -560,6 +568,14 @@ async def async_commit_grid_first_draft(
 
     start_encoded = _encode_time_to_register(start_time)
     stop_encoded = _encode_time_to_register(stop_time)
+    # [A-2c E17] Compared as the register values, as the firmware compares
+    # them; seconds do not count.
+    if start_encoded == stop_encoded:
+        raise HomeAssistantError(
+            _GRID_FIRST_START_EQUALS_STOP_MSG,
+            translation_domain=DOMAIN,
+            translation_key=_TK_GRID_FIRST_START_EQUALS_STOP,
+        )
 
     _LOGGER.info(
         "Grid First commit: %s rate=%s stop_soc=%s start=%02d:%02d(%d) stop=%02d:%02d(%d) enabled=%s",

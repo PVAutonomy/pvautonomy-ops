@@ -77,7 +77,7 @@
       },
       "local_yaml_confirm_existing": {
         "title": "Gerät existiert bereits",
-        "description": "In diesem Home Assistant existiert bereits ein Gerät namens\n`{device_name}`, und Ihre Eingaben ergeben denselben Node-Namen\n`{node_name}`.\n\nFortfahren heißt, Firmware für **genau dieses Gerät** zu bauen — so\nbeginnt ein gewollter Neu-Flash, und das ist in Ordnung, wenn Sie das\nvorhaben.\n\nFür ein **neues** Gerät gehen Sie zurück und wählen einen anderen Standort\noder eine andere Gerätenummer. Sonst trüge die neue Firmware die Identität\ndes oben genannten Geräts.\n",
+        "description": "In diesem Home Assistant existiert bereits ein Gerät namens\n`{device_name}`, und Ihre Eingaben ergeben denselben Node-Namen\n`{node_name}`.\n\nFortfahren heißt, Firmware für **genau dieses Gerät** zu bauen — so\nbeginnt ein gewollter Neu-Flash, und das ist in Ordnung, wenn Sie das\nvorhaben.\n\nFür ein **neues** Gerät gehen Sie zurück und wählen einen anderen Standort\noder eine andere Gerätenummer. Sonst trüge die neue Firmware die Identität\ndes oben genannten Geräts.\n\nUm einen laufenden Controller zu aktualisieren, brauchen Sie kein USB-Kabel:\nInstallieren Sie die neue Firmware im ESPHome Device Builder über WLAN. Ist\nder Controller in PVAutonomy schon vorhanden, übernehmen Sie ihn nicht erneut.\n",
         "data": {
           "confirm_rebuild": "Ja, Firmware für dieses vorhandene Gerät neu bauen"
         }
@@ -216,7 +216,7 @@
       "managed_build_not_configured": "Firmware-Builds sind für Ihr Konto noch nicht aktiviert. Kontaktieren Sie Ihren PVAutonomy-Anbieter, um den verwalteten Build-Service zu aktivieren.",
       "local_build_install_not_available": "Der unterstützte kostenlose lokale Build- und Installationspfad ist in dieser Version noch nicht verfügbar. Die Einrichtung wurde sicher beendet; Managed Service, gehosteter Proxy und manueller YAML-Export wurden nicht verwendet.",
       "local_yaml_exported": "Local-ESPHome-YAML exportiert. Bauen und flashen Sie das Gerät mit ESPHome und registrieren Sie danach das laufende Gerät.",
-      "local_yaml_target_exists": "In `/config/esphome/` existiert bereits eine Datei `{node_name}.yaml`.\nDie Einrichtung wurde beendet, ohne sie anzutasten — es könnte eine von\nIhnen bearbeitete Gerätekonfiguration sein.\n\nWas Sie tun können: Benennen Sie die vorhandene Datei im ESPHome Device\nBuilder um oder entfernen Sie sie, oder starten Sie die Einrichtung mit\nanderem Standort oder anderer Gerätenummer erneut.",
+      "local_yaml_target_exists": "In `/config/esphome/` existiert bereits eine Datei `{node_name}.yaml`.\nDie Einrichtung wurde beendet, ohne sie anzutasten — es könnte eine von\nIhnen bearbeitete Gerätekonfiguration sein.\n\nUm die Firmware dieses Controllers zu aktualisieren: Archivieren Sie die\nDatei im ESPHome Device Builder (Drei-Punkte-Menü, **Archivieren**) und\nstarten Sie die Einrichtung erneut. Verwenden Sie dort nicht\n**Hostnamen umbenennen**: Das baut die Firmware unter einem neuen Namen und\ninstalliert sie auf dem Controller.\n\nFür einen neuen Controller: Starten Sie die Einrichtung mit anderem Standort\noder anderer Gerätenummer erneut.",
       "local_yaml_generation_failed": "Die Geräte-YAML für `{node_name}` konnte nicht erzeugt werden. Es wurde nichts geschrieben, und es gibt keine Datei zum Bauen. Die Einrichtung wurde hier beendet, statt Erfolg zu melden.\n\nFehler: {error}\n\nWas Sie tun können: Prüfen Sie im Home-Assistant-Log die Einträge zu `pvautonomy_ops` auf den vollständigen Traceback, kontrollieren Sie, ob Hersteller und Wechselrichter-Modell richtig gewählt sind, und starten Sie die Einrichtung erneut. Wenn es bei einem unterstützten Modell weiter fehlschlägt, melden Sie es bitte mit diesem Log-Auszug — ohne Ihre `secrets.yaml`.",
       "local_yaml_write_failed": "Die Geräte-YAML für `{node_name}` wurde erzeugt, konnte aber nicht unter `/config/esphome/` gespeichert werden. Es gibt daher keine Datei zum Bauen. Die Einrichtung wurde hier beendet, statt Erfolg zu melden.\n\nFehler: {error}\n\nWas Sie tun können: Prüfen Sie, ob das Verzeichnis `/config` beschreibbar ist und freien Speicher hat, und starten Sie die Einrichtung erneut. Mit dem File-Editor-Add-on, Samba oder Terminal/SSH können Sie den Ordner `esphome` selbst kontrollieren.",
       "local_secrets_write_failed": "Ihre ESPHome-`secrets.yaml` konnte nicht vorbereitet werden. Die Einträge, die der Build braucht, fehlen daher, und eine Geräte-YAML zu erzeugen wäre sinnlos. Die Einrichtung wurde hier beendet, statt Erfolg zu melden. An der Datei wurde nichts geändert.\n\nFehler: {error}\n\nWas Sie tun können: Prüfen Sie, ob `/config/esphome/` beschreibbar ist und freien Speicher hat und ob die dortige `secrets.yaml` gültiges YAML ist — ein `name: wert` pro Zeile. Mit dem File-Editor-Add-on, Samba oder Terminal/SSH können Sie sie selbst öffnen. Starten Sie die Einrichtung danach erneut.",
@@ -253,6 +253,17 @@
       },
       "battery_first_activate": {
         "name": "Battery First aktivieren"
+      },
+      "grid_first_schedule_enabled_draft": {
+        "name": "Zeitplan aktiv (Entwurf)"
+      }
+    },
+    "time": {
+      "grid_first_timeslot_1_start_time": {
+        "name": "Grid First Fenster 1 Start"
+      },
+      "grid_first_timeslot_1_stop_time": {
+        "name": "Grid First Fenster 1 Stop"
       }
     }
   },
@@ -456,6 +467,9 @@
     },
     "device_ownership_ambiguous": {
       "message": "Gerät „{device_name}“ wird von mehreren PVAutonomy-Einträgen beansprucht ({entries}). Rufe den Dienst mit einer expliziten entry_id auf oder entferne den doppelten Eintrag."
+    },
+    "grid_first_start_equals_stop": {
+      "message": "Start und Stopp müssen verschieden sein."
     }
   }
 }

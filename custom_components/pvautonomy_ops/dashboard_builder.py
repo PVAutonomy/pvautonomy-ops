@@ -697,14 +697,6 @@ def _export_limit_mode_sensor_entity_id(
     )
 
 
-def _grid_first_schedule_enabled_entity_id(device_name: str) -> str:
-    """Return the virtual Grid First schedule-draft switch entity ID.
-
-    Created externally (HA template / EPIC-010 helper) — not in registry.
-    """
-    return f"switch.{device_name}_grid_first_schedule_enabled_draft"
-
-
 def _grid_first_time_entity_id(device_name: str, slot: int, edge: str) -> str:
     """Return the time entity ID for a Grid First slot start/stop.
 
@@ -868,42 +860,18 @@ def _resolve_uptime_entity_id(
     )
 
 
-def _make_mode_activate_button_row(
-    entity_id: str, mode_label: str
-) -> dict[str, Any]:
-    """Activate-button row that calls ``select.select_option``."""
-    return {
-        "type": "buttons",
-        "entities": [
-            {
-                "entity": entity_id,
-                "name": "Activate",
-                "icon": _MODE_BUTTON_ICONS.get(mode_label, "mdi:play"),
-                "show_name": True,
-                "show_icon": True,
-                "tap_action": {
-                    "action": "perform-action",
-                    "perform_action": "select.select_option",
-                    "target": {"entity_id": entity_id},
-                    "data": {"option": mode_label},
-                },
-            }
-        ],
-    }
-
-
 def _make_grid_first_activate_button_row(
     device_name: str,
     *,
     entry_id: str | None = None,
     priority_control_eid: str | None = None,
 ) -> dict[str, Any]:
-    """Activate-button row for Grid First.
+    """Apply-button row for Grid First (A-2c GO-6, E14/E15).
 
-    Calls ``pvautonomy_ops.activate_grid_first_draft`` (the service that
-    publishes the EDATEC virtual draft schedule). Service registration
-    is out of scope for this task; the row matches the validated
-    EDATEC backup so the existing helper service handles the click.
+    Calls ``pvautonomy_ops.activate_grid_first_draft``, which writes the
+    drafted slot 1 times and the enable and then selects Grid First. The row
+    stands below the Slot 1 Start/Stop rows: the times are a draft until
+    Apply. Its label is "Apply" (operator decision 2026-11-13).
 
     [#279] ``priority_control_eid`` is the select the button displays; the
     caller passes the resolved ID. The service data keeps the device slug.
@@ -918,7 +886,7 @@ def _make_grid_first_activate_button_row(
             {
                 "entity": priority_control_eid
                 or _priority_control_entity_id(device_name),
-                "name": "Activate",
+                "name": "Apply",
                 "icon": _MODE_BUTTON_ICONS["Grid First"],
                 "show_name": True,
                 "show_icon": True,
@@ -929,6 +897,31 @@ def _make_grid_first_activate_button_row(
                 },
             }
         ],
+    }
+
+
+# [A-2c GO-6, E13/E15] Note under the Apply button. In Battery First the
+# inverter does not keep the Grid First enable (M9, 3 of 3). Wording by the
+# operator, 2026-11-13.
+GRID_FIRST_BATTERY_FIRST_NOTE = (
+    "While Battery First is selected, the inverter keeps Schedule Enabled "
+    "off. Apply ends Battery First: the inverter runs Load First until the "
+    "window starts."
+)
+
+
+def _grid_first_battery_first_note_row(priority_control_eid: str) -> dict[str, Any]:
+    """Conditional note row: shown only while the select shows Battery First."""
+    return {
+        "type": "conditional",
+        "conditions": [
+            {
+                "condition": "state",
+                "entity": priority_control_eid,
+                "state": "Battery First",
+            }
+        ],
+        "row": {"type": "section", "label": GRID_FIRST_BATTERY_FIRST_NOTE},
     }
 
 
@@ -1307,6 +1300,40 @@ def build_cards(
     if priority_control_eid:
         merged["Operating Mode"] = [(priority_control_eid, "Mode")]
 
+    # [A-2c GO-6] The Grid First card shows the firmware switch of slot 1
+    # (HR1082) as Schedule Enabled; the card gates the row on live/registry
+    # presence. ``None`` when the registry has no such switch or the bound
+    # device registers the built ID under another name (#279).
+    has_slot1_enable = has_battery and any(
+        entry.get("id") == "grid_first_timeslot_1_enabled"
+        and entry.get("tier") != "unsafe"
+        for entry in registers.get("switches", [])
+    )
+    schedule_enabled_eid = (
+        _firmware_entity_id(
+            device_name, "grid_first_timeslot_1_enabled", "switch", entity_id_map
+        )
+        if has_slot1_enable
+        else None
+    )
+
+    # [A-2c GO-6, R8] Grid First windows 2 and 3, read only. Gated on the
+    # registry contract only, like the Export Limit card (#55): the markdown
+    # degrades on its own when a firmware before 0.5.3 lacks the sensors
+    # (E10). Omitted when one of the six IDs belongs to another entity (#279).
+    window_sensor_eids: dict[str, str] | None = None
+    if has_battery:
+        sensor_ids = {entry.get("id") for entry in registers.get("sensors", [])}
+        if all(reg_id in sensor_ids for reg_id in _GRID_FIRST_WINDOW_SENSOR_IDS):
+            resolved = {
+                reg_id: _firmware_entity_id(
+                    device_name, reg_id, "sensor", entity_id_map
+                )
+                for reg_id in _GRID_FIRST_WINDOW_SENSOR_IDS
+            }
+            if all(resolved.values()):
+                window_sensor_eids = resolved
+
     has_export_limit = any(
         entry.get("id") == "export_limit_power_rate"
         for entry in registers.get("numbers", [])
@@ -1443,9 +1470,14 @@ def build_cards(
                 live_entity_ids=live_entity_ids,
                 existing_entity_ids=existing_entity_ids,
                 entry_id=entry_id,
+                schedule_enabled_eid=(
+                    schedule_enabled_eid if title == "Grid First Settings" else None
+                ),
             )
             if card:
                 cards.append(card)
+                if title == "Grid First Settings" and window_sensor_eids:
+                    cards.append(_build_grid_first_windows_card(window_sensor_eids))
             continue
 
         if title not in merged or not merged[title]:
@@ -1513,6 +1545,7 @@ _SPH_MOBILE_CARD_ORDER: tuple[str, ...] = (
     "Load First Settings",
     "Battery First Settings",
     "Grid First Settings",
+    "Grid First Windows 2 and 3",
     "Control",
     "Export Limit",
     "Status",
@@ -1547,6 +1580,7 @@ _SPH_DESKTOP_CARD_COLUMNS: tuple[tuple[str, ...], ...] = (
         "Load First Settings",
         "Battery First Settings",
         "Grid First Settings",
+        "Grid First Windows 2 and 3",
         "Control",
         "Export Limit",
     ),
@@ -1917,6 +1951,60 @@ def _build_export_limit_status_card(status_eid: str) -> dict[str, Any]:
     return {"type": "markdown", "title": "Export Limit", "content": content}
 
 
+_GRID_FIRST_WINDOW_SENSOR_IDS: tuple[str, ...] = (
+    "grid_first_timeslot_2_start",
+    "grid_first_timeslot_2_stop",
+    "grid_first_timeslot_2_enabled",
+    "grid_first_timeslot_3_start",
+    "grid_first_timeslot_3_stop",
+    "grid_first_timeslot_3_enabled",
+)
+
+
+def _build_grid_first_windows_card(sensor_eids: dict[str, str]) -> dict[str, Any]:
+    """Read-only card for Grid First windows 2 and 3 (A-2c GO-6, R8, E10).
+
+    The six sensors (HR1083–HR1088, #384) hold the raw times as
+    ``hour * 256 + minute`` and the enable as 0/1. The markdown shows them as
+    hh:mm and on/off. A firmware before 0.5.3 has no such sensors; the card
+    then says so instead of showing raw or missing values. The sensors are
+    referenced only inside this template, never as entity rows, so the card
+    exposes nothing writable.
+    """
+    def _time(reg_id: str) -> str:
+        eid = sensor_eids[reg_id]
+        return (
+            f"{{% set v = states('{eid}') | float(-1) | int %}}"
+            "{% if v < 0 %}--:--{% else %}"
+            "{{ '%02d:%02d' | format(v // 256, v % 256) }}{% endif %}"
+        )
+
+    def _enabled(reg_id: str) -> str:
+        eid = sensor_eids[reg_id]
+        return (
+            f"{{% set v = states('{eid}') | float(-1) | int %}}"
+            "{% if v == 1 %}on{% elif v == 0 %}off{% else %}–{% endif %}"
+        )
+
+    probe = sensor_eids["grid_first_timeslot_2_start"]
+    rows = "".join(
+        f"| {slot} | {_time(f'grid_first_timeslot_{slot}_start')}"
+        f"–{_time(f'grid_first_timeslot_{slot}_stop')}"
+        f" | {_enabled(f'grid_first_timeslot_{slot}_enabled')} |\n"
+        for slot in (2, 3)
+    )
+    content = (
+        f"{{% if states('{probe}') in ['unknown', 'unavailable'] %}}"
+        "Windows 2 and 3 appear after the firmware update."
+        "{% else %}"
+        "| Window | Time | Enabled |\n|---|---|---|\n"
+        f"{rows}"
+        "\nRead only."
+        "{% endif %}"
+    )
+    return {"type": "markdown", "title": "Grid First Windows 2 and 3", "content": content}
+
+
 def _build_sph_control_card(
     rows: list[tuple[str, str]],
     *,
@@ -1995,16 +2083,14 @@ def _build_sph_control_card(
 
 
 def _build_operating_mode_card(priority_control_eid: str) -> dict[str, Any]:
-    """Build a read-only Operating Mode entities card.
+    """Build the Operating Mode entities card with the mode select.
 
-    [TASK-014P 2026-05-03] The row uses ``type: simple-entity`` with
-    ``tap_action`` / ``hold_action`` set to ``none``. ``simple-entity``
-    forces a non-interactive presentation (no select dropdown), which
-    the previous default entity row did not — Lovelace happily rendered
-    the underlying ``select.priority_control`` as a dropdown despite
-    the action overrides. Mode activation lives in the per-mode
-    Settings cards (Load First / Battery First / Grid First); leaving
-    the dropdown active here invited mistaken in-place mode switches.
+    [A-2c GO-6] The select is where the mode is chosen (F2). Since 0.5.3 the
+    firmware applies the mode rules itself when the select is written
+    (#386): Load First and Battery First write the Grid First enable off
+    first, Grid First writes it on first. The per-mode Settings cards
+    therefore carry no Activate row any more (R6); Grid First keeps one
+    button, Apply, for its drafted times (E14).
     """
     return {
         "type": "entities",
@@ -2013,12 +2099,9 @@ def _build_operating_mode_card(priority_control_eid: str) -> dict[str, Any]:
         "show_header_toggle": False,
         "entities": [
             {
-                "type": "simple-entity",
                 "entity": priority_control_eid,
                 "name": "Mode",
                 "icon": GROUP_ICONS["Operating Mode"],
-                "tap_action": {"action": "none"},
-                "hold_action": {"action": "none"},
             }
         ],
     }
@@ -2033,21 +2116,28 @@ def _build_sph_mode_settings_card(
     live_entity_ids: set[str] | None = None,
     existing_entity_ids: set[str] | None = None,
     entry_id: str | None = None,
+    schedule_enabled_eid: str | None = None,
 ) -> dict[str, Any] | None:
-    """Build a mode-section card with Activate button + compact rows.
+    """Build a mode-section card with compact rows.
 
-    All three mode-section cards open with the Activate button. For
-    Load First / Battery First the button calls ``select.select_option``;
-    for Grid First it calls ``pvautonomy_ops.activate_grid_first_draft``
-    which atomically writes rate, stop SoC, slot 1 start/stop, schedule
-    enable, then ``priority_control = "Grid First"``.
+    [A-2c GO-6] Every setting writes at once (R6): the Load First and
+    Battery First cards carry no Activate row any more; the mode is chosen in
+    the Operating Mode card. The Grid First card shows, below its registry
+    rows (Discharge Rate / Stop Discharge SoC):
 
-    [EPIC-012 / TASK-014Q] Grid First Settings restores Schedule
-    Enabled / Slot 1 Start / Slot 1 Stop rows backed by the helper
-    platforms (``switch`` + ``time``) that ``__init__.py`` forwards.
+    - ``Schedule Enabled``: the firmware switch of slot 1
+      (``schedule_enabled_eid``, HR1082), which writes at once. Since 0.5.3
+      its firmware writes Load First after it when it is switched off in
+      Grid First (#386). The draft switch of the integration is no longer
+      shown (E8).
+    - ``Slot 1 Start`` / ``Slot 1 Stop``: the time drafts of the integration.
+    - ``Apply``: calls ``pvautonomy_ops.activate_grid_first_draft``, which
+      writes the drafted times and the enable and selects Grid First (E14).
+    - a note that shows only while the select shows Battery First (E13,
+      E15).
+
     Live state is preferred; active registry presence is accepted for
-    startup refresh races. Raw unsafe timeslot ENABLE switches stay
-    hidden.
+    startup refresh races.
 
     [#279] Row order and compact labels are read off the ID built from the
     slug that the row's entity_id carries (:func:`_built`); availability is
@@ -2113,11 +2203,12 @@ def _build_sph_mode_settings_card(
         # ``time.py`` (slot 1 start/stop). Helpers render when live or
         # active in the entity registry; disabled/hidden registry rows
         # are filtered out before ``existing_entity_ids`` is supplied.
-        schedule_eid = _grid_first_schedule_enabled_entity_id(device_name)
         start_eid = _grid_first_time_entity_id(device_name, slot=1, edge="start")
         stop_eid = _grid_first_time_entity_id(device_name, slot=1, edge="stop")
-        helper_rows: list[tuple[str, str]] = [
-            (schedule_eid, "Schedule Enabled"),
+        helper_rows: list[tuple[str, str]] = []
+        if schedule_enabled_eid:
+            helper_rows.append((schedule_enabled_eid, "Schedule Enabled"))
+        helper_rows += [
             (start_eid, "Slot 1 Start"),
             (stop_eid, "Slot 1 Stop"),
         ]
@@ -2133,28 +2224,20 @@ def _build_sph_mode_settings_card(
         # directly below Activate; schedule and timeslot helpers follow.
         body_rows = body_rows + helper_payloads
 
-    # [fix/sph-dashboard-tier-live-gating] All three Activate buttons display
-    # the priority_control select as their target entity, so only render them
-    # when that select is live/registered (priority_control_eid is gated to
-    # None upstream when it is not). This keeps a Standard-tier card from
-    # showing an Activate row that points at a non-existent select. No snapshot
-    # (fresh install / unit tests) → priority_control_eid stays set and the
-    # Activate buttons render as before.
-    activate_row: dict[str, Any] | None = None
-    if priority_control_eid:
-        if title == "Grid First Settings":
-            activate_row = _make_grid_first_activate_button_row(
+    # [fix/sph-dashboard-tier-live-gating] The Apply button displays the
+    # priority_control select as its target entity, so it renders only when
+    # that select is live/registered (priority_control_eid is gated to None
+    # upstream when it is not). No snapshot (fresh install / unit tests) →
+    # priority_control_eid stays set and the button renders.
+    if title == "Grid First Settings" and priority_control_eid and body_rows:
+        body_rows.append(
+            _make_grid_first_activate_button_row(
                 device_name,
                 entry_id=entry_id,
                 priority_control_eid=priority_control_eid,
             )
-        else:
-            activate_row = _make_mode_activate_button_row(
-                priority_control_eid, mode_label
-            )
-
-    if activate_row:
-        body_rows.insert(0, activate_row)
+        )
+        body_rows.append(_grid_first_battery_first_note_row(priority_control_eid))
 
     if not body_rows:
         return None

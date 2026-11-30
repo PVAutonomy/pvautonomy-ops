@@ -126,6 +126,7 @@
           "type": "boolean",
           "description": "Opt-in: after every write to this holding register the generator emits an on_command_sent hook that re-reads it (FC03) twice and republishes. Counters the ESPHome self-display (modbus_number.cpp publishes the written value without confirmation). Requires force_new_range to stay true. Refs #299."
         },
+        "write_sequence": { "$ref": "#/$defs/writeSequence" },
         "options": {
           "type": "object",
           "description": "Raw-value -> human label map (selects, or read-only mode sensors).",
@@ -155,6 +156,90 @@
         "name": { "type": "string" },
         "icon": { "type": "string" }
       }
+    },
+    "writeSequence": {
+      "type": "object",
+      "description": "Optional: holding registers written before and after this control's own write, in this order (A-2c). refuse_on lists conditions under which turning a switch on, or choosing a select option, sends nothing. Read by the generator to build the ESPHome write_lambda. Rules across entries are checked in tools/ci/validate_defs.py.",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "before": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/writeStep" }
+        },
+        "after": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/writeStep" }
+        },
+        "refuse_on": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/refuseRule" }
+        }
+      }
+    },
+    "refuseRule": {
+      "type": "object",
+      "description": "One condition of write_sequence.refuse_on: when_select alone, or unless_differs with option only in a select. when_select: the select shows this raw value, or has no value yet. unless_differs: one of the two numbers has no value yet, or both are equal. option: the raw value of the select's own option the rule applies to. A switch turned on, or a select set to that option, while a rule holds sends nothing (A-2c, E16/E17).",
+      "additionalProperties": false,
+      "oneOf": [
+        { "required": ["when_select"], "maxProperties": 1 },
+        { "required": ["unless_differs"], "not": { "required": ["when_select"] } }
+      ],
+      "properties": {
+        "when_select": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "raw"],
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+            "raw": { "type": "integer" }
+          }
+        },
+        "unless_differs": { "$ref": "#/$defs/entityPair" },
+        "option": { "type": "integer", "minimum": 0, "maximum": 65535 }
+      }
+    },
+    "entityPair": {
+      "type": "array",
+      "description": "Two ids of numbers of the same file. Rules across entries are checked in tools/ci/validate_defs.py.",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "string", "pattern": "^[a-z0-9_]+$" }
+    },
+    "writeStep": {
+      "type": "object",
+      "description": "One register write in a write_sequence. Exactly one value source: value, value_by_option (selects) or value_from (current state of a number or switch in the same file).",
+      "additionalProperties": false,
+      "required": ["address"],
+      "properties": {
+        "address": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "value": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "value_by_option": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 65535 }
+        },
+        "value_from": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+        "only_when_written": { "type": "boolean" },
+        "only_when_select": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "raw"],
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+            "raw": { "type": "integer" }
+          }
+        },
+        "zero_unless_differs": { "$ref": "#/$defs/entityPair" }
+      },
+      "oneOf": [
+        { "required": ["value"] },
+        { "required": ["value_by_option"] },
+        { "required": ["value_from"] }
+      ]
     },
     "notes": {
       "type": "object",

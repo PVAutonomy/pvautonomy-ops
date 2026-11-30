@@ -794,6 +794,84 @@
         "read_only": true,
         "known_limitation": "Behavior may be firmware-dependent on older SPH variants.",
         "note": "READ-ONLY HR122 export-limit mode readback (issue #50; product decision 2026-06-12). Not a PVAutonomy write surface: toggling may reboot the inverter, so customers change the mode at the inverter / Growatt app. Formerly a writable select (PR #21-#24 unlock architecture retired via PR #52). The options map documents the raw-value -> label mapping rendered read-only by the dashboard's Export Limit markdown card. Sensors are polled every update cycle, so external changes appear within seconds (readback contract from PR #28)."
+      },
+      {
+        "name": "Grid First Timeslot 2 Start",
+        "id": "grid_first_timeslot_2_start",
+        "address": 1083,
+        "register_type": "holding",
+        "value_type": "U_WORD",
+        "scale": 1,
+        "icon": "mdi:clock-start",
+        "tier": "extended",
+        "enabled_by_default": true,
+        "entity_category": "diagnostic",
+        "note": "Raw HR1083, hour << 8 | minute (for example 0x0A1E = 10:30); read-only. Evidence: OpenInverterGateway Growatt124.cpp, getGridFirst reads HR1080-1088 (window i at HR1080 + 3i; start, stop, enable) and setTimeSlot encodes (hours << 8) | minutes."
+      },
+      {
+        "name": "Grid First Timeslot 2 Stop",
+        "id": "grid_first_timeslot_2_stop",
+        "address": 1084,
+        "register_type": "holding",
+        "value_type": "U_WORD",
+        "scale": 1,
+        "icon": "mdi:clock-end",
+        "tier": "extended",
+        "enabled_by_default": true,
+        "entity_category": "diagnostic",
+        "note": "Raw HR1084, hour << 8 | minute (for example 0x0A1E = 10:30); read-only. Evidence: OpenInverterGateway Growatt124.cpp, getGridFirst reads HR1080-1088 (window i at HR1080 + 3i; start, stop, enable) and setTimeSlot encodes (hours << 8) | minutes."
+      },
+      {
+        "name": "Grid First Timeslot 2 Enabled",
+        "id": "grid_first_timeslot_2_enabled",
+        "address": 1085,
+        "register_type": "holding",
+        "value_type": "U_WORD",
+        "scale": 1,
+        "icon": "mdi:battery-clock-outline",
+        "tier": "extended",
+        "enabled_by_default": true,
+        "entity_category": "diagnostic",
+        "note": "Raw HR1085, 0 = off, 1 = on; read-only. Evidence: OpenInverterGateway Growatt124.cpp, getGridFirst reads HR1080-1088 (window i at HR1080 + 3i; start, stop, enable) and compares the third register of each window with 1."
+      },
+      {
+        "name": "Grid First Timeslot 3 Start",
+        "id": "grid_first_timeslot_3_start",
+        "address": 1086,
+        "register_type": "holding",
+        "value_type": "U_WORD",
+        "scale": 1,
+        "icon": "mdi:clock-start",
+        "tier": "extended",
+        "enabled_by_default": true,
+        "entity_category": "diagnostic",
+        "note": "Raw HR1086, hour << 8 | minute (for example 0x0A1E = 10:30); read-only. Evidence: OpenInverterGateway Growatt124.cpp, getGridFirst reads HR1080-1088 (window i at HR1080 + 3i; start, stop, enable) and setTimeSlot encodes (hours << 8) | minutes."
+      },
+      {
+        "name": "Grid First Timeslot 3 Stop",
+        "id": "grid_first_timeslot_3_stop",
+        "address": 1087,
+        "register_type": "holding",
+        "value_type": "U_WORD",
+        "scale": 1,
+        "icon": "mdi:clock-end",
+        "tier": "extended",
+        "enabled_by_default": true,
+        "entity_category": "diagnostic",
+        "note": "Raw HR1087, hour << 8 | minute (for example 0x0A1E = 10:30); read-only. Evidence: OpenInverterGateway Growatt124.cpp, getGridFirst reads HR1080-1088 (window i at HR1080 + 3i; start, stop, enable) and setTimeSlot encodes (hours << 8) | minutes."
+      },
+      {
+        "name": "Grid First Timeslot 3 Enabled",
+        "id": "grid_first_timeslot_3_enabled",
+        "address": 1088,
+        "register_type": "holding",
+        "value_type": "U_WORD",
+        "scale": 1,
+        "icon": "mdi:battery-clock-outline",
+        "tier": "extended",
+        "enabled_by_default": true,
+        "entity_category": "diagnostic",
+        "note": "Raw HR1088, 0 = off, 1 = on; read-only. Evidence: OpenInverterGateway Growatt124.cpp, getGridFirst reads HR1080-1088 (window i at HR1080 + 3i; start, stop, enable) and compares the third register of each window with 1."
       }
     ],
     "numbers": [
@@ -833,7 +911,7 @@
         "category": "battery",
         "readback_after_write": true,
         "skip_updates": 30,
-        "write_precondition": "Grid First context likely required. Practical behavior on SPH appears context-dependent: HR1044=2 plus active Grid First schedule/config may be needed.",
+        "write_precondition": "Grid First context likely required. Practical behavior on SPH appears context-dependent: HR1044=2 plus active Grid First schedule/config may be needed. Update 2026-11-10 (A-2c GO-0, M5, Bench 05, private system off): with HR1044 = 0 (Load First) a change by 1 was accepted. The value did not jump back within 20 s, and the firmware re-reads the register 0.7 s and 2.5 s after each write. Not measured in Battery First or Grid First.",
         "note": "Official Growatt v1.24 name: GridFirstDischargePowerRate. Growatt App advanced read for HR1070 shows Discharge Power Rate in the Grid First block (confirmed live: 10%). Live SPH10K Home 02 validation also confirmed write effect. Customer dashboard may surface this control contextually under Grid First, but broader product behavior remains context-dependent.",
         "tier": "extended"
       },
@@ -853,7 +931,7 @@
         "category": "battery",
         "readback_after_write": true,
         "skip_updates": 30,
-        "write_precondition": "Grid First context likely required. Practical behavior on SPH appears context-dependent: HR1044=2 plus active Grid First schedule/config may be needed.",
+        "write_precondition": "Grid First context likely required. Practical behavior on SPH appears context-dependent: HR1044=2 plus active Grid First schedule/config may be needed. Update 2026-11-10 (A-2c GO-0, M5, Bench 05, private system off): with HR1044 = 0 (Load First) a change by 1 was accepted. The value did not jump back within 20 s, and the firmware re-reads the register 0.7 s and 2.5 s after each write. Not measured in Battery First or Grid First.",
         "note": "[EPIC-010 2026-03-28/31] Confirmed: Growatt v1.24 GridFirstStopSOC. Renamed from 'Battery SoC Min (Grid)' (was project-internal label, not official Growatt wording). Scan 2026-03-12: HR1071=20 \u2192 20% \u2705. Live app readback 2026-03-31: HR1071=80 when App shows 'SOC nicht mehr entladen: 80%'. Live SPH10K Home 02 validation also confirmed write effect. Customer dashboard may surface this control contextually under Grid First, but broader product behavior remains context-dependent.",
         "tier": "extended"
       },
@@ -870,6 +948,22 @@
         "icon": "mdi:clock-start",
         "category": "control",
         "readback_after_write": true,
+        "write_sequence": {
+          "after": [
+            {
+              "address": 1081,
+              "value_from": "grid_first_timeslot_1_stop"
+            },
+            {
+              "address": 1082,
+              "value_from": "grid_first_timeslot_1_enabled",
+              "zero_unless_differs": [
+                "grid_first_timeslot_1_start",
+                "grid_first_timeslot_1_stop"
+              ]
+            }
+          ]
+        },
         "skip_updates": 30,
         "enabled_by_default": true,
         "entity_category": "config",
@@ -892,6 +986,24 @@
         "icon": "mdi:clock-end",
         "category": "control",
         "readback_after_write": true,
+        "write_sequence": {
+          "before": [
+            {
+              "address": 1080,
+              "value_from": "grid_first_timeslot_1_start"
+            }
+          ],
+          "after": [
+            {
+              "address": 1082,
+              "value_from": "grid_first_timeslot_1_enabled",
+              "zero_unless_differs": [
+                "grid_first_timeslot_1_start",
+                "grid_first_timeslot_1_stop"
+              ]
+            }
+          ]
+        },
         "skip_updates": 30,
         "enabled_by_default": true,
         "entity_category": "config",
@@ -1184,7 +1296,7 @@
         "icon": "mdi:battery-charging-50",
         "category": "battery",
         "tier": "extended",
-        "write_precondition": "HR1044=1 (Battery First mode active). No Modbus unlock (HR3135-3138) required — HR1091 is in the standard R/W holding range 1000-1124.",
+        "write_precondition": "HR1044=1 (Battery First mode active). No Modbus unlock (HR3135-3138) required — HR1091 is in the standard R/W holding range 1000-1124. Update 2026-11-10 (A-2c GO-0, M5, Bench 05, private system off): with HR1044 = 0 (Load First) a change by 1 was accepted. The value did not jump back within 20 s, and the firmware re-reads the register 0.7 s and 2.5 s after each write. Not measured in Battery First or Grid First.",
         "readback_after_write": true,
         "skip_updates": 30,
         "note": "WRITE-PATH CONCLUSION (EPIC-010 2026-03-29/31): HR1091 is the canonical write path for Battery First Charge Stop SoC. Evidence: (1) Growatt v1.24 official name 'wBatFirst stop SOC' (holding, standard R/W range). (2) M5Stack Haus-01 used charge_stop_soc_all_modes number entity at HR1091 — write confirmed from that system. (3) Adjacent HR1090/HR1092 are confirmed writable. (4) HR1100-1108 are Battery First time-slot registers, NOT SoC controls (old assumption corrected). 'No permission' on direct raw writes was a mode-context issue (HR1044 not set to 1 before write). HR1041 is a mirror/readback path. Live SPH10K Home 02 validation confirmed truthful write/readback behavior. Customer dashboard may surface this control contextually under Battery First."
@@ -1204,7 +1316,7 @@
         "icon": "mdi:battery-charging",
         "category": "battery",
         "tier": "extended",
-        "write_precondition": "Likely HR1044=1 (Battery First mode active), matching the confirmed HR1091 write context. PVAutonomy ESPHome hardware write for HR1090 not yet validated.",
+        "write_precondition": "Likely HR1044=1 (Battery First mode active), matching the confirmed HR1091 write context. PVAutonomy ESPHome hardware write for HR1090 not yet validated. Update 2026-11-10 (A-2c GO-0, M5, Bench 05, private system off): with HR1044 = 0 (Load First) a change by 1 was accepted. The value did not jump back within 20 s, and the firmware re-reads the register 0.7 s and 2.5 s after each write. Not measured in Battery First or Grid First.",
         "readback_after_write": true,
         "skip_updates": 30,
         "enabled_by_default": true,
@@ -1247,46 +1359,37 @@
           "requires_explicit_enable": true
         },
         "readback_after_write": true,
-        "skip_updates": 30,
+        "write_sequence": {
+          "after": [
+            {
+              "address": 1044,
+              "value": 0,
+              "only_when_written": false,
+              "only_when_select": {
+                "id": "priority_control",
+                "raw": 2
+              }
+            }
+          ],
+          "refuse_on": [
+            {
+              "when_select": {
+                "id": "priority_control",
+                "raw": 1
+              }
+            },
+            {
+              "unless_differs": [
+                "grid_first_timeslot_1_start",
+                "grid_first_timeslot_1_stop"
+              ]
+            }
+          ]
+        },
+        "skip_updates": 0,
         "enabled_by_default": true,
         "entity_category": "config",
         "note": "HR1082 bit0: Grid First timeslot 1 enable. Haus-01 verified (M5Stack). Promoted from unsafe to extended after live validation on FW YBAA-100915 with Grid First + RS485 Export Limit stable (2026-04-07). This is the PVAutonomy-owned Grid First slot per POLICY-GROWATT-SPH-001 Rule 1. [EPIC-010 2026-04-07]"
-      },
-      {
-        "name": "Grid First Timeslot 2 Enabled",
-        "id": "grid_first_timeslot_2_enabled",
-        "address": 1085,
-        "register_type": "holding",
-        "skip_updates": 999,
-        "icon": "mdi:battery-clock-outline",
-        "category": "control",
-        "tier": "extended",
-        "risk": "medium",
-        "liability_warning": "Enables Grid First charging for timeslot 2. Only effective when priority_control is set to Grid First.",
-        "write_policy": {
-          "requires_explicit_enable": true
-        },
-        "enabled_by_default": false,
-        "entity_category": "config",
-        "note": "HR1085 bit0: Grid First timeslot 2 enable. Haus-01 verified (M5Stack)."
-      },
-      {
-        "name": "Grid First Timeslot 3 Enabled",
-        "id": "grid_first_timeslot_3_enabled",
-        "address": 1088,
-        "register_type": "holding",
-        "skip_updates": 999,
-        "icon": "mdi:battery-clock-outline",
-        "category": "control",
-        "tier": "extended",
-        "risk": "medium",
-        "liability_warning": "Enables Grid First charging for timeslot 3. Only effective when priority_control is set to Grid First.",
-        "write_policy": {
-          "requires_explicit_enable": true
-        },
-        "enabled_by_default": false,
-        "entity_category": "config",
-        "note": "HR1088 bit0: Grid First timeslot 3 enable. Haus-01 verified (M5Stack)."
       },
       {
         "name": "Battery First AC Charge Enabled",
@@ -1414,7 +1517,32 @@
         "icon": "mdi:flash-triangle",
         "category": "mode",
         "readback_after_write": true,
-        "skip_updates": 30,
+        "write_sequence": {
+          "before": [
+            {
+              "address": 1082,
+              "value_by_option": {
+                "0": 0,
+                "1": 0,
+                "2": 1
+              },
+              "zero_unless_differs": [
+                "grid_first_timeslot_1_start",
+                "grid_first_timeslot_1_stop"
+              ]
+            }
+          ],
+          "refuse_on": [
+            {
+              "option": 2,
+              "unless_differs": [
+                "grid_first_timeslot_1_start",
+                "grid_first_timeslot_1_stop"
+              ]
+            }
+          ]
+        },
+        "skip_updates": 0,
         "tier": "extended",
         "liability_warning": "Changing priority mode affects battery charge/discharge behavior and grid interaction. Mode 2=Grid First is context-dependent: requires active Grid First timeslot (HR1082=1) and HR1070/HR1071 configured. Export limit compatibility is firmware-dependent: validated on YBAA-100915 with RS485 Limit active (2026-04-07). See POLICY-GROWATT-SPH-001 Rule 4.",
         "write_policy": {

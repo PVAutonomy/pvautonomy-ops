@@ -37,9 +37,16 @@ cannot read, or a file that is not UTF-8.
 > Setup stopped without touching it — it may be a device configuration
 > you edited.
 >
-> What you can do: rename or remove the existing file in the ESPHome
-> Device Builder, or run setup again with a different site or device
+> To update the firmware of this controller: archive the file in the
+> ESPHome Device Builder (three-dot menu, **Archive**) and run setup again.
+> Do not use **Rename hostname** there: it builds the firmware under a new
+> name and installs it on the controller.
+>
+> For a new controller: run setup again with a different site or device
 > number.
+
+The whole update, step by step:
+[Updating the firmware of a running controller](LOCAL-ESPHOME-SELF-BUILD.md#updating-the-firmware-of-a-running-controller).
 
 ### The device YAML could not be generated or saved
 

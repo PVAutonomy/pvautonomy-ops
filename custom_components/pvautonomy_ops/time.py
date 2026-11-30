@@ -39,10 +39,6 @@ _GRID_FIRST_SLOT_TIME_METRICS: tuple[str, ...] = (
     "grid_first_timeslot_1_start",
     "grid_first_timeslot_1_stop",
 )
-_TIME_ENTITY_NAMES: dict[str, str] = {
-    "grid_first_timeslot_1_start": "Grid First Slot 1 Start",
-    "grid_first_timeslot_1_stop": "Grid First Slot 1 Stop",
-}
 _TIME_ENTITY_ICONS: dict[str, str] = {
     "grid_first_timeslot_1_start": "mdi:clock-start",
     "grid_first_timeslot_1_stop": "mdi:clock-end",
@@ -233,6 +229,7 @@ class PVAutonomyGridFirstSlotTimeEntity(TimeEntity):
     """
 
     _attr_entity_category = EntityCategory.CONFIG
+    _attr_has_entity_name = True
 
     def __init__(
         self,
@@ -250,7 +247,7 @@ class PVAutonomyGridFirstSlotTimeEntity(TimeEntity):
         self.entity_id = f"time.{device_name}_{metric}{_TIME_ENTITY_SUFFIX}"
         self._attr_unique_id = f"{device_name}_{metric}{_TIME_ENTITY_SUFFIX}"
         self._attr_suggested_object_id = f"{device_name}_{metric}{_TIME_ENTITY_SUFFIX}"
-        self._attr_name = _TIME_ENTITY_NAMES[metric]
+        self._attr_translation_key = f"{metric}{_TIME_ENTITY_SUFFIX}"
         self._attr_icon = _TIME_ENTITY_ICONS.get(metric)
         self._attr_native_value: dt_time | None = None
         self._attr_available = False
