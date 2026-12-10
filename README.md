@@ -19,18 +19,26 @@ setup wizard takes care of the device-specific part:
 ## What works today
 
 Tested in our test setup: an Edge101 connected to a real Growatt SPH10K, with
-firmware from this integration's configuration generator (tier `extended`),
-built with ESPHome 2026.8.2. Checked there:
+firmware from this integration's configuration generator (tier `extended`).
+Checked there:
 
-- With the firmware of November 2026: the operating mode (Load First,
-  Battery First, Grid First), and Grid First slot 1 with its discharge power
-  and stop SoC
-- With the firmware of September 2026: reading the measurements (PV, AC
-  output, battery, grid, load and energy counters), restarting the controller
-  while the inverter runs, and limiting the output power (active power rate)
+- With the firmware of December 2026, built with ESPHome 2026.11.1: reading
+  the measurements (PV, AC output, battery, grid, load and energy counters),
+  the settings and the Battery First windows; the operating mode (Load First,
+  Battery First, Grid First); changing the Grid First discharge power and
+  stop SoC, and *Schedule Enabled*; switching Battery First window 1 on and
+  off and changing its times; charging the battery from the grid with
+  Battery First and AC charging
+- With the firmware of November 2026, built with ESPHome 2026.8.2: Grid First
+  slot 1, set with *Apply*
+- With the firmware of September 2026, built with ESPHome 2026.8.2:
+  restarting the controller while the inverter runs, and limiting the output
+  power (active power rate)
 
-The export limit and the Battery First and Load First settings are not yet
-checked with current firmware.
+Updating a running controller to the firmware of December 2026 over Wi-Fi
+was tested; installing it over USB, as for the first setup, was not tested
+yet. The export limit, the Load First settings and the effect of the Battery
+First charge power are not yet checked with current firmware.
 [Known limitations](custom_components/pvautonomy_ops/docs/KNOWN-LIMITATIONS.md)
 lists each of them.
 
@@ -40,7 +48,7 @@ on hardware.
 ## Requirements
 
 - A DFRobot Edge101 (DFR0886) and a Growatt SPH10K or MIC600.
-- Home Assistant, and ESPHome **2026.8.0 or newer** (tested with 2026.8.2):
+- Home Assistant, and ESPHome **2026.11.1 or newer** (tested with 2026.11.1):
   the ESPHome Device Builder add-on or the ESPHome command-line tool.
 - A USB data cable for the first flash, and a 2.4 GHz Wi-Fi network.
 
