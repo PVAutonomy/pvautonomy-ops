@@ -10,10 +10,11 @@ firmware for you, so the manual steps below are the path, not a workaround.
 
 **Requirements for this path:**
 - ESPHome basic knowledge
-- ESPHome **≥ 2026.8.0** — the generated device YAML uses the 2026.8
-  `modbus_controller` API (read-back after every control write) and paces
-  Modbus via `modbus.turnaround_time`; it has been compiled with 2026.8.x
-  and tested on hardware with 2026.8.2. For 2026.9.0 and newer see
+- ESPHome **≥ 2026.11.1** — the generated device YAML writes settings with
+  ESPHome's Modbus write helpers, which 2026.8 does not have, reads most
+  SPH10K settings back after a change, and paces Modbus via
+  `modbus.turnaround_time`; it has been compiled and tested on hardware
+  with 2026.11.1. See
   [Known limitations](KNOWN-LIMITATIONS.md#esphome-version).
 - The ESPHome Device Builder add-on — the wizard writes the device YAML into the
   directory it manages, so you no longer need file access for the YAML itself.
@@ -172,6 +173,9 @@ Then flash it:
 3. In the ESPHome install dialog, choose the **first** option — the one that
    installs over the cable attached to this computer.
 4. Pick the device's serial port in the browser dialog and let it run.
+
+Installing the firmware of this release over USB was not tested on hardware
+yet; see [Known limitations](KNOWN-LIMITATIONS.md#installing-over-usb).
 
 #### Two dialogs that are not ours
 
@@ -542,7 +546,7 @@ creates the exact entity surface that PVAutonomy expects.
 
 | Component | Purpose |
 |---|---|
-| `esphome` | Device name, project, framework (ESP32/Arduino) |
+| `esphome`, `esp32` | Device name and project; board, flash size and framework (ESP32, ESP-IDF) |
 | `api` + `!secret api_encryption_key_<node_name>` | HA integration authentication |
 | `ota` + `!secret ota_password_<node_name>` | OTA firmware updates, authenticated with the device's OTA password |
 | `uart` | RS485 serial interface to inverter |

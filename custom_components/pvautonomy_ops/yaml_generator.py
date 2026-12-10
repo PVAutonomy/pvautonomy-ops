@@ -231,6 +231,9 @@ def generate_device_yaml(
             map_confirmed=map_confirmed,
         )
 
+        # 8a. Slow controller for the rarely read settings (#396)
+        _add_slow_controller(base)
+
         # 8b. Read-back transactions for controls that opt in (PD-17/C2)
         _add_readback_transactions(base, registry)
 
@@ -320,28 +323,23 @@ def _load_registry(
     return data
 
 
-#: Lowest ESPHome that can compile generated device YAML. Two requirements
-#: set it, and the higher one wins:
-#:
-#: * ``modbus.turnaround_time`` for Modbus pacing, which ESPHome before
-#:   2026.3 rejects as an invalid option (issues #259, PR #264);
-#: * the read-back transaction (PD-17/C2), whose ``on_command_sent`` lambda
-#:   calls ``ModbusCommandItem::create_read_command`` with
-#:   ``modbus::EntityType`` and hands the response to
-#:   ``parse_and_publish(std::span<const uint8_t>)``. Before 2026.8 those are
-#:   ``ModbusRegisterType`` and ``const std::vector<uint8_t> &``, so the
-#:   generated lambda does not compile at all.
+#: Lowest ESPHome the generated device YAML declares: 2026.11.1, the version
+#: tested on the bench Edge101 (operator decision 2026-12-06). The write
+#: sequences use ESPHome's entity write helpers (``item->write_*``), which
+#: 2026.8.2 does not have. An older requirement lies below it:
+#: ``modbus.turnaround_time`` for Modbus pacing, which ESPHome before 2026.3
+#: rejects as an invalid option (issues #259, PR #264).
 #:
 #: Kept in step with ``esphome_min_version`` in
 #: ``firmware-defs/defs-manifest.json``, ``min_version`` in the production
 #: base, and the standalone generator.
-ESPHOME_MIN_VERSION = "2026.8.0"
+ESPHOME_MIN_VERSION = "2026.11.1"
 
-#: Lowest ESPHome offering the read-back API used by
-#: :func:`_add_readback_transactions`. Declaring a floor below this would ship
-#: YAML that cannot compile, so the two are coupled fail-closed at generation
-#: time rather than trusted to stay in step by hand.
-READBACK_MIN_ESPHOME = "2026.8.0"
+#: Lowest ESPHome the code emitted by :func:`_add_readback_transactions` was
+#: compiled with (2026.9 and 2026.10 were not checked). Declaring a floor below
+#: this could ship YAML that does not compile, so the two are coupled
+#: fail-closed at generation time rather than trusted to stay in step by hand.
+READBACK_MIN_ESPHOME = "2026.11.1"
 
 
 def _version_tuple(v: str) -> tuple[int, ...]:
@@ -584,6 +582,60 @@ def _add_modbus_controller(config: dict, registry: dict) -> None:
     ]
 
 
+#: Second ``modbus_controller`` for the settings that change rarely (#396).
+#: From ESPHome 2026.9.0 ``skip_updates`` has no effect; ESPHome's own warning
+#: names a second controller with the same address and a slower interval as
+#: the replacement. It works on 2026.8 too: the hub gives a response
+#: to the command that waits for it (``modbus.cpp``
+#: ``process_modbus_server_frame``, 2026.8.2 and 2026.11.1), not to every
+#: device with that address.
+SLOW_CONTROLLER_ID = "inverter_slow"
+SLOW_UPDATE_INTERVAL = "300s"
+
+
+def _poll_controller(reg: dict, default_skip: int) -> str:
+    """The controller that polls a registry entry.
+
+    ``skip_updates: 0`` in the registry means every cycle. Any other value
+    (and ``default_skip`` without one) means the slow controller; the number
+    itself is no longer emitted.
+    """
+    return "inverter" if reg.get("skip_updates", default_skip) == 0 else SLOW_CONTROLLER_ID
+
+
+def _add_slow_controller(config: dict) -> None:
+    """Add the slow controller if an emitted entity uses it (#396).
+
+    ``on_online`` of the fast controller refreshes the slow one, so after the
+    inverter comes back the settings do not wait for the next slow poll.
+
+    Known limit, accepted by the operator on 2026-12-01 (#396): each controller
+    counts its own unanswered commands, but the fifth in a row drops the queued
+    frames of the whole address (``clear_tx_queue_for_address``). So
+    unanswered commands of one controller can drop a queued write or read-back
+    of the other; for a write ESPHome logs "Write not sent" and does not repeat
+    it. With one controller a queued write is lost the same way; new is only
+    that answers to one controller do not reset the count of the other.
+    """
+    used = any(
+        isinstance(e, dict) and e.get("modbus_controller_id") == SLOW_CONTROLLER_ID
+        for key in ("sensor", "number", "switch", "select")
+        for e in (config.get(key) or [])
+    )
+    if not used:
+        return
+    fast = config["modbus_controller"][0]
+    fast["on_online"] = {
+        "then": [{"delay": "1s"}, {"component.update": SLOW_CONTROLLER_ID}]
+    }
+    config["modbus_controller"].append({
+        "id": SLOW_CONTROLLER_ID,
+        "address": fast["address"],
+        "modbus_id": fast["modbus_id"],
+        "update_interval": SLOW_UPDATE_INTERVAL,
+    })
+
+
 def _add_registers(
     config: dict,
     registry: dict,
@@ -640,7 +692,7 @@ def _add_registers(
         sensor_name = f"{sensor_id}_device" if sensor_id else s.get("name", "unknown")
         sensor = {
             "platform": "modbus_controller",
-            "modbus_controller_id": "inverter",
+            "modbus_controller_id": _poll_controller(s, 0),
             "id": sensor_id,
             "name": sensor_name,
             "address": int(s["address"]),
@@ -699,12 +751,12 @@ def _add_registers(
         scale = n.get("scale", 1)
         if scale != 1:
             number["multiply"] = scale
-        # Guardrails for holding register writes: prevent read-back polling,
+        # Guardrails for holding register writes: poll rarely (slow controller),
         # force separate Modbus command grouping, use FC16 (write multiple).
         if number["register_type"] == "holding":
             number.setdefault("use_write_multiple", n.get("use_write_multiple", True))
-            number.setdefault("skip_updates", n.get("skip_updates", 999))
-            number.setdefault("force_new_range", n.get("force_new_range", True))
+            number["modbus_controller_id"] = _poll_controller(n, 999)
+            number.setdefault("reuse_previous_range", n.get("reuse_previous_range", False))
         config["number"].append(number)
 
     # Derived watt sensors (from percent-of-nominal-power numbers)
@@ -744,8 +796,8 @@ def _add_registers(
         # Guardrails for holding register writes (same as numbers).
         if switch["register_type"] == "holding":
             switch.setdefault("use_write_multiple", sw.get("use_write_multiple", True))
-            switch.setdefault("skip_updates", sw.get("skip_updates", 999))
-            switch.setdefault("force_new_range", sw.get("force_new_range", True))
+            switch["modbus_controller_id"] = _poll_controller(sw, 999)
+            switch.setdefault("reuse_previous_range", sw.get("reuse_previous_range", False))
         config["switch"].append(switch)
 
     # EPIC-012 / TASK-014Q: Emit registry-defined selects.
@@ -819,8 +871,8 @@ def _add_registers(
         # Guardrails for holding register writes (same as numbers/switches).
         if reg_type == "holding":
             select_entry.setdefault("use_write_multiple", sel.get("use_write_multiple", True))
-            select_entry.setdefault("skip_updates", sel.get("skip_updates", 999))
-            select_entry.setdefault("force_new_range", sel.get("force_new_range", True))
+            select_entry["modbus_controller_id"] = _poll_controller(sel, 999)
+            select_entry.setdefault("reuse_previous_range", sel.get("reuse_previous_range", False))
         config["select"].append(select_entry)
 
 
@@ -840,26 +892,130 @@ _READBACK_DELAYS_MS: tuple[int, ...] = (700, 2500)
 def _readback_lambda_block(address: int, entity_id: str) -> str:
     """C++ for one control: re-read ``address`` twice after a write to it.
 
-    The ``function_code`` filter admits only FC16/FC06 (writes). Our own
-    re-read is FC03, so it cannot re-trigger this hook — no feedback loop.
+    The ``function_code`` filter admits only FC16/FC06 (writes). The re-read is
+    sent by a ``modbus_client`` action, which never fires the controllers'
+    ``on_command_sent``, so it cannot re-trigger this hook.
     The timeouts are *named* per address, so a retry of the same write
     re-arms the pending re-read instead of stacking a second one.
     ``id(inverter)`` is passed as-is, never ``&id(inverter)``: ESPHome's
-    lambda rewriting (``cpp_generator.py`` ``process_lambda``, 2026.8.2)
-    replaces a bare ``id(x)`` for a component with the pointer variable ``x``
-    itself, so ``&id(x)`` is a pointer-to-pointer and does not compile.
+    lambda rewriting (``cpp_generator.py`` ``process_lambda``) replaces a bare
+    ``id(x)`` for a component with the pointer variable ``x`` itself, so
+    ``&id(x)`` is a pointer-to-pointer and does not compile.
     """
     return (
         f"if ((function_code == 16 || function_code == 6) && address == {address}) {{\n"
-        f"  auto rb = []() {{\n"
-        f"    id(inverter).queue_command(esphome::modbus_controller::ModbusCommandItem::create_read_command(\n"
-        f"        id(inverter), esphome::modbus::EntityType::HOLDING, {address}, 1,\n"
-        f"        [](esphome::modbus::EntityType, uint16_t, std::span<const uint8_t> data) {{ id({entity_id}).parse_and_publish(data); }}));\n"
-        f"  }};\n"
+        f"  auto rb = []() {{ id(readback_{entity_id}).execute(); }};\n"
         f"  App.scheduler.set_timeout(id(inverter), \"rb1_{address}\", {_READBACK_DELAYS_MS[0]}, rb);\n"
         f"  App.scheduler.set_timeout(id(inverter), \"rb2_{address}\", {_READBACK_DELAYS_MS[1]}, rb);\n"
         f"}}\n"
     )
+
+
+def _readback_script(address: int, entity_id: str, controller: dict) -> dict:
+    """The ``script`` that reads one register back and publishes the answer.
+
+    ``modbus_client.read_holding_registers`` goes to the same hub and device
+    address as the controllers. It hands over register words, and
+    ``parse_and_publish`` takes the bytes as they came over the wire (high byte
+    first). It only delivers a successful answer of the requested length.
+
+    It does not repeat an unanswered read. The ``modbus`` hub logs a warning
+    for an unanswered request and for an error answer, without the register.
+    """
+    publish = (
+        "const uint8_t data[2] = {static_cast<uint8_t>(values[0] >> 8), "
+        "static_cast<uint8_t>(values[0] & 0xFF)};\n"
+        f"id({entity_id}).parse_and_publish(data);"
+    )
+    return {
+        "id": f"readback_{entity_id}",
+        "then": [{
+            "modbus_client.read_holding_registers": {
+                "modbus_id": controller["modbus_id"],
+                "address": controller["address"],
+                "start_address": address,
+                "count": 1,
+                "on_response": {"then": [{"lambda": _LiteralStr(publish)}]},
+            }
+        }],
+    }
+
+
+def _readback_block_script(
+    address: int, switch_id: str, entity_ids: list[str], controller: dict,
+) -> dict:
+    """The ``script`` that reads a ``block_on`` block back in one request.
+
+    One read of all its registers, from ``address`` on; each word goes to the
+    entity at that position, as in :func:`_readback_script`. After the block
+    ESPHome names only its start address to ``on_command_sent``, so without
+    this the switch would show on until the next poll even if the inverter
+    refused the block (S13 B11-3: exception 4, enable stayed 0).
+    """
+    publish = "\n".join(
+        f"const uint8_t d{i}[2] = {{static_cast<uint8_t>(values[{i}] >> 8), "
+        f"static_cast<uint8_t>(values[{i}] & 0xFF)}};\n"
+        f"id({entity_id}).parse_and_publish(d{i});"
+        for i, entity_id in enumerate(entity_ids)
+    )
+    return {
+        "id": f"readback_block_{switch_id}",
+        "then": [{
+            "modbus_client.read_holding_registers": {
+                "modbus_id": controller["modbus_id"],
+                "address": controller["address"],
+                "start_address": address,
+                "count": len(entity_ids),
+                "on_response": {"then": [{"lambda": _LiteralStr(publish)}]},
+            }
+        }],
+    }
+
+
+def _readback_blocks(
+    config: dict, regs: dict, hooked: list[tuple[int, str]],
+) -> list[tuple[str, list[tuple[int, str]]]]:
+    """``(switch id, [(address, id), ...])`` of every emitted ``block_on``.
+
+    The members are the named numbers and the switch itself, in address order.
+    Each of them must have opted in to the read-back, so the block read can
+    publish to it (``reuse_previous_range: false`` is checked with the opt-in).
+    """
+    def by_id(cfg_key: str) -> dict[str, dict]:
+        bucket = config.get(cfg_key)
+        return {
+            e["id"]: e for e in (bucket if isinstance(bucket, list) else [])
+            if isinstance(e, dict) and e.get("id")
+        }
+
+    switches, numbers = by_id("switch"), by_id("number")
+    hooked_ids = {entity_id for _address, entity_id in hooked}
+    raw_entries = regs.get("switches")
+    blocks: list[tuple[str, list[tuple[int, str]]]] = []
+    for entry in raw_entries if isinstance(raw_entries, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        seq = entry.get("write_sequence")
+        if not isinstance(seq, dict) or "block_on" not in seq:
+            continue
+        switch = switches.get(entry.get("id"))
+        if switch is None:
+            continue
+        own_id, own_address = str(entry["id"]), int(switch["address"])
+        where = f"write_sequence of '{own_id}'"
+        members = _block_on_members(
+            own_id, own_address, seq["block_on"], numbers, where
+        ) + [(own_address, own_id)]
+        for _address, ref in members:
+            if ref not in hooked_ids:
+                raise YamlGenerationError(
+                    f"{where}: block_on needs readback_after_write on '{ref}'"
+                )
+        blocks.append((own_id, members))
+    starts = [members[0][0] for _own, members in blocks]
+    if len(set(starts)) != len(starts):
+        raise YamlGenerationError("two block_on blocks start at the same address")
+    return blocks
 
 
 def _add_readback_transactions(config: dict, registry: dict) -> None:
@@ -867,13 +1023,15 @@ def _add_readback_transactions(config: dict, registry: dict) -> None:
 
     ESPHome's ``modbus_number`` publishes the value it just wrote without ever
     confirming it (``modbus_number.cpp:88``, ESPHome 2026.8.1). Combined with
-    the ``skip_updates`` write guardrail, a control therefore displays its own
-    last write for hours — which is how a write that never took effect looked
-    like a success, and how the counter-check in #299 became impossible.
+    rare polls, a control therefore displays its own last write until the next
+    poll: up to about five minutes on the slow controller, hours with the former
+    ``skip_updates`` guardrail — which is how a write that never took effect
+    looked like a success, and how the counter-check in #299 became impossible.
 
     A registry entry with ``readback_after_write: true`` gets a hook that
     re-reads its register (FC03) twice after every write and republishes the
-    device's answer, so the entity shows what the inverter holds.
+    device's answer, so the entity shows what the inverter holds. The hook
+    starts a ``script`` that does the read (:func:`_readback_script`).
 
     Runs *after* :func:`_add_registers`, so the tier, version and
     ``generator_skip`` gates have already decided what exists: this function
@@ -883,7 +1041,7 @@ def _add_readback_transactions(config: dict, registry: dict) -> None:
     if not isinstance(regs, dict):
         return
 
-    blocks: list[str] = []
+    hooked: list[tuple[int, str]] = []
     for cfg_key, reg_key in _READBACK_BUCKETS:
         emitted = config.get(cfg_key)
         if not isinstance(emitted, list):
@@ -916,27 +1074,26 @@ def _add_readback_transactions(config: dict, registry: dict) -> None:
                     f"readback_after_write is only valid on holding registers, "
                     f"but '{entity_id}' is register_type '{reg_type}'"
                 )
-            # The re-read asks for exactly (address, 1). Without force_new_range
-            # the entity may share a Modbus range with its neighbours, and the
-            # single-register answer would not map back onto it. Fail closed.
-            if emitted_entry.get("force_new_range") is not True:
+            # The re-read asks for exactly (address, 1). Unless
+            # reuse_previous_range is false, the entity may join the range of
+            # the entity before it, and the single-register answer would not
+            # map back onto it. Fail closed.
+            if emitted_entry.get("reuse_previous_range") is not False:
                 raise YamlGenerationError(
-                    f"readback_after_write requires force_new_range: true, "
+                    f"readback_after_write requires reuse_previous_range: false, "
                     f"but '{entity_id}' has "
-                    f"force_new_range={emitted_entry.get('force_new_range')!r}"
+                    f"reuse_previous_range={emitted_entry.get('reuse_previous_range')!r}"
                 )
-            blocks.append(
-                _readback_lambda_block(int(emitted_entry["address"]), str(entity_id))
-            )
+            hooked.append((int(emitted_entry["address"]), str(entity_id)))
 
-    if not blocks:
+    blocks = _readback_blocks(config, regs, hooked)
+    if not hooked:
         # No opt-in entity emitted — leave the controller block untouched.
         return
 
-    # The hook compiles only against the 2026.8 modbus_controller API. If the
-    # declared floor ever drops below it, generation stops here rather than
-    # shipping YAML whose lambda cannot build on the version we told the user
-    # to install.
+    # If the declared floor ever drops below the version this code was compiled
+    # with, generation stops here rather than shipping YAML that may not build
+    # on the version we told the user to install.
     if _version_tuple(ESPHOME_MIN_VERSION) < _version_tuple(READBACK_MIN_ESPHOME):
         raise YamlGenerationError(
             f"read-back needs ESPHome >= {READBACK_MIN_ESPHOME}, but the "
@@ -949,12 +1106,61 @@ def _add_readback_transactions(config: dict, registry: dict) -> None:
         raise YamlGenerationError(
             "readback_after_write requested but no modbus_controller to attach it to"
         )
+    if not {"modbus_id", "address"} <= set(controllers[0]):
+        raise YamlGenerationError(
+            "readback_after_write needs modbus_id and address on the modbus_controller"
+        )
+    scripts = config.get("script")
+    if scripts is None:
+        scripts = []
+    if not isinstance(scripts, list):
+        raise YamlGenerationError("readback_after_write needs 'script' to be a list")
+    # A write that starts at a block's first address reads the whole block back
+    # in one request, also when only that first number was written: it costs
+    # no extra request and also covers the block that turning the switch on
+    # sends. That address gets no single read.
+    block_at = {members[0][0]: own_id for own_id, members in blocks}
+    new_scripts = [
+        _readback_script(address, entity_id, controllers[0])
+        for address, entity_id in hooked
+        if address not in block_at
+    ] + [
+        _readback_block_script(
+            members[0][0], own_id, [ref for _a, ref in members], controllers[0]
+        )
+        for own_id, members in blocks
+    ]
+    # ESPHome refuses an id given twice ("ID ... redefined"). The block script
+    # of a switch and the single script of an entity named block_<switch> would
+    # both be readback_block_<switch> (Codex B1 on #416). So each new script id
+    # must be free among the new scripts and the entries of the top-level lists.
+    taken = [
+        str(e["id"]) for value in config.values() if isinstance(value, list)
+        for e in value if isinstance(e, dict) and "id" in e
+    ] + [script["id"] for script in new_scripts]
+    for script in new_scripts:
+        if taken.count(script["id"]) > 1:
+            raise YamlGenerationError(
+                f"read-back script id '{script['id']}' is used more than once"
+            )
+    config["script"] = scripts + new_scripts
+    hooked = [
+        (address, f"block_{block_at[address]}" if address in block_at else entity_id)
+        for address, entity_id in hooked
+    ]
     # rstrip: a body without a trailing newline renders as ``|-`` (strip
     # chomping), which is the conventional ESPHome lambda form.
-    controllers[0]["on_command_sent"] = {
-        "then": [{"lambda": _LiteralStr("".join(blocks).rstrip("\n"))}]
-    }
-    _LOGGER.info("Read-back hooks emitted for %d control(s)", len(blocks))
+    # A write fires the hook of the controller that sent it: the controller of
+    # the control whose command it was, also for the other registers its
+    # write_sequence writes. So every controller carries all blocks; the named
+    # timers live on ``inverter`` in each of them, so a second trigger re-arms
+    # instead of stacking.
+    body = "".join(
+        _readback_lambda_block(address, entity_id) for address, entity_id in hooked
+    ).rstrip("\n")
+    for controller in controllers:
+        controller["on_command_sent"] = {"then": [{"lambda": _LiteralStr(body)}]}
+    _LOGGER.info("Read-back hooks emitted for %d control(s)", len(hooked))
 
 
 # Buckets that can carry ``write_sequence``, as (generated-config key, registry key).
@@ -964,7 +1170,7 @@ _WRITE_SEQUENCE_BUCKETS: tuple[tuple[str, str], ...] = (
     ("select", "selects"),
 )
 
-_WRITE_SEQUENCE_KEYS = frozenset({"before", "after", "refuse_on"})
+_WRITE_SEQUENCE_KEYS = frozenset({"before", "after", "refuse_on", "block_on"})
 _WRITE_STEP_KEYS = frozenset({
     "address", "value", "value_by_option", "value_from",
     "only_when_written", "only_when_select", "zero_unless_differs",
@@ -979,7 +1185,8 @@ def _is_u16(value: Any) -> bool:
 
 # Value types that ESPHome writes as one register (``number_to_payload``,
 # ``modbus_helpers.h:359-374``, ESPHome 2026.8.1). The lambda's own commands
-# always write one register, so a number it writes or reads must be one of these.
+# always write one register, so a number or select it writes, and a number it
+# reads, must be one of these.
 _ONE_REGISTER_VALUE_TYPES = frozenset({"U_WORD", "S_WORD"})
 
 
@@ -1004,16 +1211,73 @@ def _shown(value: Any) -> str:
 def _write_command(address: int, value_expr: str) -> str:
     """C++ that queues one FC16 write of ``value_expr`` to ``address``.
 
-    The same form ESPHome uses for its own write with ``use_write_multiple``
-    (``modbus_number.cpp:72-77``, ``modbus_switch.cpp:101-104``, 2026.8.1).
-    ``id(inverter)`` is passed as-is, never ``&id(inverter)``; see
-    :func:`_readback_lambda_block`.
+    The helper ESPHome uses for its own write with ``use_write_multiple``
+    (``modbus_number.cpp``, ``modbus_switch.cpp``, ``modbus_select.cpp``,
+    2026.11.1), called on the entity (``item``), so the command goes through
+    the entity's own controller. Once a lambda has called it, ESPHome does not
+    write the entity's own register any more.
+
+    Before every new command ESPHome drops the entity's earlier writes, also
+    when the lambda then refuses the new one (``clear_tx_queue_for_device``).
+    One not sent yet is not sent. One already sent and not answered yet is
+    detached from the entity: it is not repeated and does not count towards
+    the offline detection. The ``modbus`` hub still logs a missing answer or
+    an error answer, without the register.
+    """
+    return _write_block_command(address, [value_expr])
+
+
+def _write_block_command(address: int, value_exprs: list[str]) -> str:
+    """C++ that queues one FC16 write of ``value_exprs`` from ``address`` on.
+
+    The same helper as :func:`_write_command`, with one register per value.
+    ESPHome sends such a block as one FC16 request. Whether an inverter that
+    refuses the block may still have written part of it was not measured.
     """
     return (
-        "id(inverter).queue_command(esphome::modbus_controller::ModbusCommandItem::"
-        f"create_write_multiple_command(id(inverter), {address}, 1, "
-        f"std::vector<uint16_t>{{{value_expr}}}));"
+        f"item->write_multiple_registers({address}, "
+        f"std::array<uint16_t, {len(value_exprs)}>{{{', '.join(value_exprs)}}});"
     )
+
+
+def _block_on_members(
+    own_id: str, own_address: int, ids: Any, emitted_numbers: dict[str, dict], where: str,
+) -> list[tuple[int, str]]:
+    """``(address, id)`` of the numbers a switch's ``block_on`` names, in order.
+
+    Turning such a switch on writes one block from the first number's address
+    up to the switch's own address: the numbers' values, then 1 (B, E3 = C:
+    the inverter took Battery First window 1 as the block HR1100-1102 while
+    Grid First ran, but refused HR1102 = 1 alone; S13, 2026-12-05). So the
+    numbers must sit directly before the switch, in this order, each written
+    as one register. Raises :class:`YamlGenerationError` otherwise.
+    """
+    if (not isinstance(ids, list) or not ids
+            or not all(isinstance(i, str) for i in ids) or len(set(ids)) != len(ids)):
+        raise YamlGenerationError(f"{where}: block_on needs a non-empty list of different entity ids")
+    members: list[tuple[int, str]] = []
+    for offset, ref in enumerate(ids):
+        if ref == own_id:
+            raise YamlGenerationError(f"{where}: block_on refers to the entry itself")
+        num = emitted_numbers.get(ref)
+        if num is None:
+            raise YamlGenerationError(
+                f"{where}: block_on '{ref}' is no number in this firmware"
+            )
+        if "multiply" in num:
+            raise YamlGenerationError(f"{where}: block_on '{ref}' needs scale 1")
+        if not _is_one_register(num):
+            raise YamlGenerationError(
+                f"{where}: block_on '{ref}' needs value_type U_WORD or S_WORD"
+            )
+        address = int(num["address"])
+        if address != own_address - len(ids) + offset:
+            raise YamlGenerationError(
+                f"{where}: block_on '{ref}' is at {address}; the numbers must sit "
+                f"directly before the entry's own address {own_address}, in order"
+            )
+        members.append((address, ref))
+    return members
 
 
 def _write_sequence_lambda(
@@ -1030,7 +1294,7 @@ def _write_sequence_lambda(
     seq = entry.get("write_sequence")
     if not isinstance(seq, dict) or not seq or set(seq) - _WRITE_SEQUENCE_KEYS:
         raise YamlGenerationError(
-            f"{where}: needs 'before', 'after' and/or 'refuse_on' and nothing else"
+            f"{where}: needs 'before', 'after', 'refuse_on' and/or 'block_on' and nothing else"
         )
     for phase in seq:
         if not isinstance(seq[phase], list) or not seq[phase]:
@@ -1049,11 +1313,21 @@ def _write_sequence_lambda(
         raise YamlGenerationError(f"{where}: a select takes only 'before'")
     if "refuse_on" in seq and cfg_key not in ("switch", "select"):
         raise YamlGenerationError(f"{where}: refuse_on needs a switch or a select")
+    if "block_on" in seq and cfg_key != "switch":
+        raise YamlGenerationError(f"{where}: block_on needs a switch")
+    if "block_on" in seq and "before" in seq:
+        raise YamlGenerationError(f"{where}: block_on cannot be combined with 'before'")
     own_address = int(emitted_entry["address"])
+    block: list[tuple[int, str]] = []
+    if "block_on" in seq:
+        block = _block_on_members(
+            own_id, own_address, seq["block_on"], emitted["number"], where
+        )
 
     checks: list[str] = []
     checked: set[str] = set()
     switch_refs: list[str] = []
+    step_addresses: set[int] = set()
 
     def ref_value(ref: Any, phase: str) -> str:
         if not isinstance(ref, str):
@@ -1195,6 +1469,17 @@ def _write_sequence_lambda(
                 raise YamlGenerationError(
                     f"{where}: {phase} step address {_shown(address)} is invalid or the entry's own"
                 )
+            if any(address == member for member, _ref in block):
+                raise YamlGenerationError(
+                    f"{where}: {phase} step address {address} is part of block_on"
+                )
+            # The hub refuses a second identical write of the same entity while
+            # the first is open, so a step would be lost without notice.
+            if address in step_addresses:
+                raise YamlGenerationError(
+                    f"{where}: {phase} step address {address} is already written by another step"
+                )
+            step_addresses.add(address)
             conds: list[str] = []
             if "only_when_written" in step:
                 written = step["only_when_written"]
@@ -1253,17 +1538,47 @@ def _write_sequence_lambda(
             f"{where}: value_from '{switch_refs[0]}' is a switch and the sequence "
             "refers to no number; a switch has no read check, so it needs a number too"
         )
-    if cfg_key == "select":
-        return "\n".join(refuse + checks + before + ["return value;"])
-    if not after:
-        return "\n".join(refuse + checks + before + ["return x;"])
-    own_expr = (
-        "static_cast<uint16_t>(std::lround(x))" if cfg_key == "number"
-        else "static_cast<uint16_t>(x ? 1 : 0)"
-    )
+    if not before and not after and not block:
+        # Only refuse_on: ESPHome writes the entity's own register itself.
+        passed_on = "return value;" if cfg_key == "select" else "return x;"
+        return "\n".join(refuse + checks + [passed_on])
+    # With 'before' only, ESPHome would publish the new value of a number or
+    # switch even if the hub did not take the writes: its own write publishes
+    # only if taken, a lambda that has written publishes always. block_on cannot
+    # stand next to 'before', so a switch with block_on needs no 'after' (Codex
+    # B2 on #416); its read-back shows what the inverter holds.
+    if cfg_key != "select" and before and not after:
+        raise YamlGenerationError(f"{where}: a {cfg_key} with 'before' needs 'after' too")
+    # A lambda that writes has to write the entity's own register too (see
+    # _write_command), so that register must be one ESPHome would write as one.
+    # A number gets here only with 'after', which is checked above.
+    if cfg_key == "select" and not _is_one_register(emitted_entry):
+        raise YamlGenerationError(
+            f"{where}: a select with write steps needs value_type U_WORD or S_WORD"
+        )
+    own_expr = {
+        "number": "static_cast<uint16_t>(std::lround(x))",
+        "switch": "static_cast<uint16_t>(x ? 1 : 0)",
+        "select": "static_cast<uint16_t>(value)",
+    }[cfg_key]
+    own_write = [_write_command(own_address, own_expr)]
+    if block:
+        # Turning on writes the block; turning off still writes the own
+        # register alone (operator 2026-12-08: off does not depend on the
+        # times the firmware holds). Only turning on needs the numbers' values.
+        known = " || ".join(
+            f"!id({ref}).has_state() || std::isnan(id({ref}).state)" for _a, ref in block
+        )
+        values = [f"static_cast<uint16_t>(std::lround(id({ref}).state))" for _a, ref in block]
+        checks = checks + [f"if (x && ({known})) return {{}};"]
+        own_write = [
+            f"if (x) {_write_block_command(block[0][0], values + ['1'])}",
+            f"else {own_write[0]}",
+        ]
+    # No publish_state: ESPHome publishes a number and a switch itself after
+    # such a lambda; a select shows its value with the next read.
     return "\n".join(
-        refuse + checks + before + [_write_command(own_address, own_expr)] + after
-        + ["item->publish_state(x);", "return {};"]
+        refuse + checks + before + own_write + after + ["return {};"]
     )
 
 

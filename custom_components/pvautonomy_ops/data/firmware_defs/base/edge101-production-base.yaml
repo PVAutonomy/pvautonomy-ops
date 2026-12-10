@@ -12,20 +12,15 @@ esphome:
   name: ${devicename}
   friendly_name: ${friendly_name}
   comment: ${comment}
-  # Floor for this config, set by two requirements — the higher one wins:
-  #   * modbus.turnaround_time (issues #259, PR #264), rejected outright by
-  #     ESPHome before 2026.3;
-  #   * the read-back transaction (PD-17/C2), whose on_command_sent lambda
-  #     needs the 2026.8 modbus_controller API (create_read_command with
-  #     modbus::EntityType, parse_and_publish(std::span)); before 2026.8 those
-  #     signatures differ and the lambda does not compile.
-  # Declared here so ESPHome reports its own "requires at least version
-  # 2026.8.0" instead of the uncontextualised "[turnaround_time] is an invalid
-  # option" — or a raw C++ compile error — a user would otherwise hit.
-  # Mirrors esphome_min_version in firmware-defs/defs-manifest.json. The
-  # generator sets this unconditionally — this entry is the base's own copy,
-  # not the primary site. Issue #270.
-  min_version: 2026.8.0
+  # Floor for this config: 2026.11.1, the version tested on the bench Edge101.
+  # The reasons are at ESPHOME_MIN_VERSION in the integration's
+  # yaml_generator.py.
+  # Declared here so ESPHome reports its own "requires at least version"
+  # message instead of an option or C++ compile error that does not name the
+  # version. Mirrors esphome_min_version in firmware-defs/defs-manifest.json.
+  # The generator sets this unconditionally — this entry is the base's own
+  # copy, not the primary site. Issue #270.
+  min_version: 2026.11.1
   project:
     name: PVAutonomy.Edge101
     version: v1.0.0
@@ -39,8 +34,19 @@ esp32:
   # No psram: block — the DFR0886 has no PSRAM (wiki lists none; a quad
   # PSRAM probe only logs "PSRAM ID read error" on every boot). Issue #258.
   flash_size: 16MB
+  # ESP-IDF since 2026-12 (framework decision, PD-17 C2). Checked on the
+  # bench Edge101 with ESPHome 2026.11.1 after an OTA from the Arduino build:
+  # boot with rollback, Wi-Fi, writes with read-back, one night without a
+  # restart; Modbus cycle durations and bus load as with Arduino. Once per
+  # 300 s one fast cycle started about 3.2 s late because the slow read began
+  # just before it; no read was lost. An Arduino test build was late in the
+  # same way, by about 1.8 s; the Arduino build that ran before the switch
+  # was not late when measured. Where the slow read falls, and why, is open.
+  # An OTA keeps the partition table already on the device (there: the
+  # Arduino one); a USB flash writes the ESP-IDF table, which has not been
+  # checked on a device yet.
   framework:
-    type: arduino
+    type: esp-idf
     version: recommended
 
 logger:

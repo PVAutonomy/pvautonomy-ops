@@ -900,13 +900,16 @@ def _make_grid_first_activate_button_row(
     }
 
 
-# [A-2c GO-6, E13/E15] Note under the Apply button. In Battery First the
-# inverter does not keep the Grid First enable (M9, 3 of 3). Wording by the
-# operator, 2026-11-13.
+# [A-2d B3] Note under the Apply button, shown while the select shows
+# Battery First. Device check B2 on Bench 05 (2026-12-09): Apply ended
+# Battery First at once, the inverter switched the Battery First window off
+# itself and ran Load First until the slot started, then Grid First. The
+# earlier first sentence (M9: the inverter keeps Schedule Enabled off) is
+# gone: the enable stayed on in Battery First when the windows did not
+# overlap. Wording by the operator, 2026-12-09.
 GRID_FIRST_BATTERY_FIRST_NOTE = (
-    "While Battery First is selected, the inverter keeps Schedule Enabled "
-    "off. Apply ends Battery First: the inverter runs Load First until the "
-    "window starts."
+    "Apply ends Battery First and switches the Battery First window off. "
+    "The inverter runs Load First until the Grid First slot starts."
 )
 
 

@@ -872,6 +872,90 @@
         "enabled_by_default": true,
         "entity_category": "diagnostic",
         "note": "Raw HR1088, 0 = off, 1 = on; read-only. Evidence: OpenInverterGateway Growatt124.cpp, getGridFirst reads HR1080-1088 (window i at HR1080 + 3i; start, stop, enable) and compares the third register of each window with 1."
+      },
+      {
+        "name": "Battery First Timeslot 2 Start",
+        "id": "battery_first_timeslot_2_start",
+        "address": 1103,
+        "register_type": "holding",
+        "skip_updates": 30,
+        "value_type": "U_WORD",
+        "scale": 1,
+        "icon": "mdi:clock-start",
+        "tier": "extended",
+        "enabled_by_default": true,
+        "entity_category": "diagnostic",
+        "note": "Raw HR1103, hour << 8 | minute (for example 0x0B23 = 11:35); read-only. Measured 2026-12-01 (Bench 05, firmware 0.5.3) with the Growatt server's Advanced Read: with window 1 set to 11:35-12:05 and enabled, HR1100-1102 read 2851, 3077, 1, and the inverter ran that window. The layout of windows 2 and 3 (start, stop, enable at HR1100 + 3(i - 1)) follows from window 1 and from the enable registers HR1105 and HR1108 of the M5Stack; it was not measured."
+      },
+      {
+        "name": "Battery First Timeslot 2 Stop",
+        "id": "battery_first_timeslot_2_stop",
+        "address": 1104,
+        "register_type": "holding",
+        "skip_updates": 30,
+        "value_type": "U_WORD",
+        "scale": 1,
+        "icon": "mdi:clock-end",
+        "tier": "extended",
+        "enabled_by_default": true,
+        "entity_category": "diagnostic",
+        "note": "Raw HR1104, hour << 8 | minute (for example 0x0B23 = 11:35); read-only. Measured 2026-12-01 (Bench 05, firmware 0.5.3) with the Growatt server's Advanced Read: with window 1 set to 11:35-12:05 and enabled, HR1100-1102 read 2851, 3077, 1, and the inverter ran that window. The layout of windows 2 and 3 (start, stop, enable at HR1100 + 3(i - 1)) follows from window 1 and from the enable registers HR1105 and HR1108 of the M5Stack; it was not measured."
+      },
+      {
+        "name": "Battery First Timeslot 2 Enabled",
+        "id": "battery_first_timeslot_2_enabled",
+        "address": 1105,
+        "register_type": "holding",
+        "skip_updates": 30,
+        "value_type": "U_WORD",
+        "scale": 1,
+        "icon": "mdi:battery-clock",
+        "tier": "extended",
+        "enabled_by_default": true,
+        "entity_category": "diagnostic",
+        "note": "Raw HR1105, 0 = off, 1 = on; read-only. Measured 2026-12-01 (Bench 05, firmware 0.5.3) with the Growatt server's Advanced Read: with window 1 set to 11:35-12:05 and enabled, HR1100-1102 read 2851, 3077, 1, and the inverter ran that window. The layout of windows 2 and 3 (start, stop, enable at HR1100 + 3(i - 1)) follows from window 1 and from the enable registers HR1105 and HR1108 of the M5Stack; it was not measured."
+      },
+      {
+        "name": "Battery First Timeslot 3 Start",
+        "id": "battery_first_timeslot_3_start",
+        "address": 1106,
+        "register_type": "holding",
+        "skip_updates": 30,
+        "value_type": "U_WORD",
+        "scale": 1,
+        "icon": "mdi:clock-start",
+        "tier": "extended",
+        "enabled_by_default": true,
+        "entity_category": "diagnostic",
+        "note": "Raw HR1106, hour << 8 | minute (for example 0x0B23 = 11:35); read-only. Measured 2026-12-01 (Bench 05, firmware 0.5.3) with the Growatt server's Advanced Read: with window 1 set to 11:35-12:05 and enabled, HR1100-1102 read 2851, 3077, 1, and the inverter ran that window. The layout of windows 2 and 3 (start, stop, enable at HR1100 + 3(i - 1)) follows from window 1 and from the enable registers HR1105 and HR1108 of the M5Stack; it was not measured."
+      },
+      {
+        "name": "Battery First Timeslot 3 Stop",
+        "id": "battery_first_timeslot_3_stop",
+        "address": 1107,
+        "register_type": "holding",
+        "skip_updates": 30,
+        "value_type": "U_WORD",
+        "scale": 1,
+        "icon": "mdi:clock-end",
+        "tier": "extended",
+        "enabled_by_default": true,
+        "entity_category": "diagnostic",
+        "note": "Raw HR1107, hour << 8 | minute (for example 0x0B23 = 11:35); read-only. Measured 2026-12-01 (Bench 05, firmware 0.5.3) with the Growatt server's Advanced Read: with window 1 set to 11:35-12:05 and enabled, HR1100-1102 read 2851, 3077, 1, and the inverter ran that window. The layout of windows 2 and 3 (start, stop, enable at HR1100 + 3(i - 1)) follows from window 1 and from the enable registers HR1105 and HR1108 of the M5Stack; it was not measured."
+      },
+      {
+        "name": "Battery First Timeslot 3 Enabled",
+        "id": "battery_first_timeslot_3_enabled",
+        "address": 1108,
+        "register_type": "holding",
+        "skip_updates": 30,
+        "value_type": "U_WORD",
+        "scale": 1,
+        "icon": "mdi:battery-clock",
+        "tier": "extended",
+        "enabled_by_default": true,
+        "entity_category": "diagnostic",
+        "note": "Raw HR1108, 0 = off, 1 = on; read-only. Measured 2026-12-01 (Bench 05, firmware 0.5.3) with the Growatt server's Advanced Read: with window 1 set to 11:35-12:05 and enabled, HR1100-1102 read 2851, 3077, 1, and the inverter ran that window. The layout of windows 2 and 3 (start, stop, enable at HR1100 + 3(i - 1)) follows from window 1 and from the enable registers HR1105 and HR1108 of the M5Stack; it was not measured."
       }
     ],
     "numbers": [
@@ -1012,6 +1096,84 @@
         "write_precondition": "Used for preparing the PVAutonomy-owned Grid First Slot 1 path. Should be set coherently with HR1080/HR1082 and the Grid First parameter block (HR1070/HR1071).",
         "liability_warning": "Grid First Timeslot 1 stop time. Raw uint16 encoding: high byte = hour (0-23), low byte = minute (0-59). Example: 23:59 = 5947, 00:00 = 0. PVAutonomy automation uses fixed value 5947 (23:59) for all-day slot. Do not set arbitrary values without understanding the encoding.",
         "note": "HR1081: Grid First Timeslot 1 Stop Time per Growatt SPH v1.24 official protocol. Encoding: (hour << 8) + minute. Protocol/community encoding is validated; PVAutonomy HA/ESPHome live write-through to HR1081 is still pending hardware verification. [EPIC-010 2026-04-07]"
+      },
+      {
+        "name": "Battery First Timeslot 1 Start",
+        "id": "battery_first_timeslot_1_start",
+        "address": 1100,
+        "register_type": "holding",
+        "value_type": "U_WORD",
+        "scale": 1,
+        "min_value": 0,
+        "max_value": 5947,
+        "step": 1,
+        "icon": "mdi:clock-start",
+        "category": "control",
+        "readback_after_write": true,
+        "write_sequence": {
+          "after": [
+            {
+              "address": 1101,
+              "value_from": "battery_first_timeslot_1_stop"
+            },
+            {
+              "address": 1102,
+              "value_from": "battery_first_timeslot_1_enabled",
+              "zero_unless_differs": [
+                "battery_first_timeslot_1_start",
+                "battery_first_timeslot_1_stop"
+              ]
+            }
+          ]
+        },
+        "skip_updates": 30,
+        "enabled_by_default": true,
+        "entity_category": "config",
+        "tier": "extended",
+        "risk": "medium",
+        "write_precondition": "Written together with HR1101 and HR1102 as one sequence, like Grid First window 1 (HR1080-1082). An enabled window switches the operating mode (HR1044) to Battery First at its start and back to Load First after its stop, without a write to HR1044 (measured 2026-12-01, M10).",
+        "liability_warning": "Battery First Timeslot 1 start time. Raw uint16 encoding: high byte = hour (0-23), low byte = minute (0-59). Example: 11:35 = 2851, 23:59 = 5947. With AC Charge enabled (HR1092) the battery charges from the grid during the window (measured 2026-12-03).",
+        "note": "HR1100, hour << 8 | minute. Read with the Growatt server's Advanced Read on 2026-12-01 (2851 = 11:35) and by the Edge on 2026-12-02 and 2026-12-03. Writable since A-2d stage 2 (operator decisions D4, D7, D8 of 2026-12-04). The Edge wrote HR1100-1102 on Bench 05 without the M5Stack's unlock, and the written window ran (S7, 2026-12-04). Writes by the Edge to HR1080-1082 and HR1044 took effect on 2026-11-12 while the M5Stack was disconnected from the inverter (A-2c GO-0b)."
+      },
+      {
+        "name": "Battery First Timeslot 1 Stop",
+        "id": "battery_first_timeslot_1_stop",
+        "address": 1101,
+        "register_type": "holding",
+        "value_type": "U_WORD",
+        "scale": 1,
+        "min_value": 0,
+        "max_value": 5947,
+        "step": 1,
+        "icon": "mdi:clock-end",
+        "category": "control",
+        "readback_after_write": true,
+        "write_sequence": {
+          "before": [
+            {
+              "address": 1100,
+              "value_from": "battery_first_timeslot_1_start"
+            }
+          ],
+          "after": [
+            {
+              "address": 1102,
+              "value_from": "battery_first_timeslot_1_enabled",
+              "zero_unless_differs": [
+                "battery_first_timeslot_1_start",
+                "battery_first_timeslot_1_stop"
+              ]
+            }
+          ]
+        },
+        "skip_updates": 30,
+        "enabled_by_default": true,
+        "entity_category": "config",
+        "tier": "extended",
+        "risk": "medium",
+        "write_precondition": "Written together with HR1100 and HR1102 as one sequence, like Grid First window 1 (HR1080-1082).",
+        "liability_warning": "Battery First Timeslot 1 stop time. Raw uint16 encoding: high byte = hour (0-23), low byte = minute (0-59). Example: 12:05 = 3077, 23:59 = 5947. Load First came 2 to 3 minutes after the set stop time (measured 2026-12-01 and 2026-12-03).",
+        "note": "HR1101, hour << 8 | minute. Read with the Growatt server's Advanced Read on 2026-12-01 (3077 = 12:05) and by the Edge on 2026-12-02 and 2026-12-03. Writable since A-2d stage 2 (operator decisions D4, D7, D8 of 2026-12-04). The Edge wrote HR1100-1102 on Bench 05 without the M5Stack's unlock, and the written window ran (S7, 2026-12-04)."
       },
       {
         "name": "Export Limit Power Rate",
@@ -1160,30 +1322,6 @@
         "enabled_by_default": false,
         "entity_category": "config",
         "note": "HR1077: Maximum grid draw limit during peak-shaving. Haus-01 verified (M5Stack). Range: 0\u201310000W."
-      },
-      {
-        "name": "Load First Mode Control",
-        "id": "load_first_mode_control",
-        "address": 1102,
-        "register_type": "holding",
-        "skip_updates": 999,
-        "value_type": "U_WORD",
-        "scale": 1,
-        "unit": "",
-        "min_value": 0,
-        "max_value": 65535,
-        "step": 1,
-        "icon": "mdi:battery-charging-100",
-        "category": "control",
-        "tier": "unsafe",
-        "risk": "medium",
-        "liability_warning": "Full-word write to HR1102 overwrites all mode control bits. Use individual bit switches where possible.",
-        "write_policy": {
-          "requires_explicit_enable": true
-        },
-        "enabled_by_default": false,
-        "entity_category": "config",
-        "note": "\u26a0\ufe0f UNVERIFIED \u2014 dual-use address collision unresolved. HR1102: this entry treats HR1102 as a full-word Load First mode control register, but bit0 of HR1102 is also mapped by battery_first_timeslot_1_enabled (switch). Full-word write overwrites all bits including the timeslot-enable bit. The collision between full-word semantics and bit-switch semantics is not resolved by device test. Do not use both entries simultaneously. Phase-B device test required before using this register in production. Haus-01 scanned (M5Stack) but write conflict not tested. [EPIC-010 2026-03-28]"
       },
       {
         "name": "Modbus Unlock Control",
@@ -1373,12 +1511,6 @@
           ],
           "refuse_on": [
             {
-              "when_select": {
-                "id": "priority_control",
-                "raw": 1
-              }
-            },
-            {
               "unless_differs": [
                 "grid_first_timeslot_1_start",
                 "grid_first_timeslot_1_stop"
@@ -1389,7 +1521,51 @@
         "skip_updates": 0,
         "enabled_by_default": true,
         "entity_category": "config",
-        "note": "HR1082 bit0: Grid First timeslot 1 enable. Haus-01 verified (M5Stack). Promoted from unsafe to extended after live validation on FW YBAA-100915 with Grid First + RS485 Export Limit stable (2026-04-07). This is the PVAutonomy-owned Grid First slot per POLICY-GROWATT-SPH-001 Rule 1. [EPIC-010 2026-04-07]"
+        "note": "HR1082 bit0: Grid First timeslot 1 enable. Haus-01 verified (M5Stack). Promoted from unsafe to extended after live validation on FW YBAA-100915 with Grid First + RS485 Export Limit stable (2026-04-07). This is the PVAutonomy-owned Grid First slot per POLICY-GROWATT-SPH-001 Rule 1. [EPIC-010 2026-04-07] B (operator, 2026-12-06 and 2026-12-08; E3 = C): the firmware no longer looks at the select before ON. Before B it refused ON while the select showed Battery First or had no value yet, as right after a restart. In S13 (2026-12-05), with Battery First running from window 1, the inverter took the enable when the windows did not overlap (C2) and refused it when they did (C4, exception 2). In GO-8 (2026-11-18), with Battery First set through the select, it refused the enable four times out of four (exception 2); why is not measured."
+      },
+      {
+        "name": "Battery First Timeslot 1 Enabled",
+        "id": "battery_first_timeslot_1_enabled",
+        "address": 1102,
+        "register_type": "holding",
+        "icon": "mdi:battery-clock",
+        "category": "control",
+        "tier": "extended",
+        "risk": "medium",
+        "liability_warning": "Enables Battery First window 1 (HR1100-1101). During the window the inverter switches to Battery First by itself. Switching it on writes the start and stop shown together with the enable. Switching the enable off while the select shows Battery First also writes Load First (HR1044 = 0).",
+        "write_policy": {
+          "requires_explicit_enable": true
+        },
+        "readback_after_write": true,
+        "write_sequence": {
+          "after": [
+            {
+              "address": 1044,
+              "value": 0,
+              "only_when_written": false,
+              "only_when_select": {
+                "id": "priority_control",
+                "raw": 1
+              }
+            }
+          ],
+          "refuse_on": [
+            {
+              "unless_differs": [
+                "battery_first_timeslot_1_start",
+                "battery_first_timeslot_1_stop"
+              ]
+            }
+          ],
+          "block_on": [
+            "battery_first_timeslot_1_start",
+            "battery_first_timeslot_1_stop"
+          ]
+        },
+        "skip_updates": 30,
+        "enabled_by_default": true,
+        "entity_category": "config",
+        "note": "HR1102 bit0: Battery First window 1 enable; it read 1 while the window was enabled (2026-12-01, Growatt server's Advanced Read and M5Stack). Operator decisions of 2026-12-04: D7 - OFF writes it off and, while the select shows Battery First, Load First; ON is refused while start equals stop. D4 - the select priority_control does not write HR1102. B (operator, 2026-12-06 and 2026-12-08; E3 = C): ON writes HR1100-1102 as one block (start and stop as the firmware holds them, then 1), OFF writes HR1102 = 0 alone. While Grid First ran, the inverter refused HR1102 = 1 alone and took the block (S13, 2026-12-05, test firmware on Bench 05). It refuses a window that overlaps an enabled Grid First window, alone or as a block (S10, S13); the firmware does not check that itself, the read-back after the block shows the inverter's answer. Read on the slow controller like HR1100 and HR1101."
       },
       {
         "name": "Battery First AC Charge Enabled",
@@ -1409,60 +1585,6 @@
         "skip_updates": 30,
         "enabled_by_default": true,
         "note": "HR1092 bit0: AC charge enable for Battery First mode. Haus-01 verified (M5Stack). Surfaced only contextually in the customer dashboard under Battery First. [EPIC-010 2026-04-06]"
-      },
-      {
-        "name": "Battery First Timeslot 1 Enabled",
-        "id": "battery_first_timeslot_1_enabled",
-        "address": 1102,
-        "register_type": "holding",
-        "skip_updates": 999,
-        "icon": "mdi:battery-clock",
-        "category": "control",
-        "tier": "unsafe",
-        "risk": "medium",
-        "liability_warning": "DUAL-USE ADDRESS HR1102: bit0 write. Do not combine with load_first_mode_control number at same address.",
-        "write_policy": {
-          "requires_explicit_enable": true
-        },
-        "enabled_by_default": false,
-        "entity_category": "config",
-        "note": "HR1102 bit0: Battery First timeslot 1 enable. DUAL-USE: full-word also used by load_first_mode_control number. Haus-01 verified (M5Stack)."
-      },
-      {
-        "name": "Battery First Timeslot 2 Enabled",
-        "id": "battery_first_timeslot_2_enabled",
-        "address": 1105,
-        "register_type": "holding",
-        "skip_updates": 999,
-        "icon": "mdi:battery-clock",
-        "category": "control",
-        "tier": "unsafe",
-        "risk": "medium",
-        "liability_warning": "Enables Battery First mode scheduling for timeslot 2.",
-        "write_policy": {
-          "requires_explicit_enable": true
-        },
-        "enabled_by_default": false,
-        "entity_category": "config",
-        "note": "HR1105 bit0: Battery First timeslot 2 enable. Haus-01 verified (M5Stack)."
-      },
-      {
-        "name": "Battery First Timeslot 3 Enabled",
-        "id": "battery_first_timeslot_3_enabled",
-        "address": 1108,
-        "register_type": "holding",
-        "skip_updates": 999,
-        "icon": "mdi:battery-clock",
-        "category": "control",
-        "tier": "unsafe",
-        "risk": "medium",
-        "liability_warning": "Enables Battery First mode scheduling for timeslot 3.",
-        "write_policy": {
-          "requires_explicit_enable": true
-        },
-        "enabled_by_default": false,
-        "entity_category": "config",
-        "note": "HR1108 bit0: Battery First timeslot 3 enable. Haus-01 verified (M5Stack)."
       },
       {
         "name": "Load First Switch 1",
@@ -1577,14 +1699,14 @@
   },
   "notes": {
     "vpp_mode": "SPH10K must be set to VPP mode (not Shinemaster) for extended Modbus registers. Confirmed at the device on 2026-09-09: this inverter is in VPP mode, so the precondition is met and the extended registers are reachable on it. HR3 (APR) still does not take effect, so VPP mode is falsified as the explanation for the APR write failure. See #299.",
-    "hr1044_dual_use": "HR1044 carries three documented meanings in this codebase and no reconciliation. (1) This registry: priority_control, a full-word select, values 0/1/2, tier extended. (2) mic600.json and the legacy SPH configuration esphome/sph/components/sph10k_mode_switches_customer.yaml:13-22: a Save/Apply trigger written on bit0, identified there as save_apr. (3) The write_precondition and note on battery_first_charge_stop_soc (HR1091) in this file: \u0027No permission\u0027 on direct raw writes was a mode-context issue (HR1044 not set to 1 before write). Reading (3) is evidenced for HR1091 only - its write_precondition names HR1044=1 for that register and nothing else. Reading (2) is a documented mechanism in mic600.json and the legacy SPH configuration, not a measurement on this device. Neither reading has been tested against HR3, so any role of HR1044 in the HR3 write failure is a hypothesis, not an established precondition. Where the two readings would both apply, they disagree about what writing HR1044 means: a save pulse on bit0 versus a mode change to Battery First. HR1102 has an equivalent dual use that is documented explicitly (see hr1102_dual_use); for HR1044 nothing was recorded until 2026-09-09. OPEN - not resolved. See #299.",
+    "hr1044_dual_use": "HR1044 carries three documented meanings in this codebase and no reconciliation. (1) This registry: priority_control, a full-word select, values 0/1/2, tier extended. (2) mic600.json and the legacy SPH configuration esphome/sph/components/sph10k_mode_switches_customer.yaml:13-22: a Save/Apply trigger written on bit0, identified there as save_apr. (3) The write_precondition and note on battery_first_charge_stop_soc (HR1091) in this file: \u0027No permission\u0027 on direct raw writes was a mode-context issue (HR1044 not set to 1 before write). Reading (3) is evidenced for HR1091 only - its write_precondition names HR1044=1 for that register and nothing else. Reading (2) is a documented mechanism in mic600.json and the legacy SPH configuration, not a measurement on this device. Neither reading has been tested against HR3, so any role of HR1044 in the HR3 write failure is a hypothesis, not an established precondition. Where the two readings would both apply, they disagree about what writing HR1044 means: a save pulse on bit0 versus a mode change to Battery First. HR1102 had an equivalent dual use, resolved on 2026-12-01 (see hr1102_dual_use); for HR1044 nothing was recorded until 2026-09-09. OPEN - not resolved. See #299.",
     "write_apply_primitive": "OPEN FINDING, not a confirmed cause (2026-09-09). This registry defines no Save/Apply primitive and no HR0-style write-enable. It does define the Growatt password unlock sequence - modbus_unlock_control (HR3135) and password_reg_1/2/3 (HR3136-3138), all tier unsafe, see unlock_sequence - which is a different mechanism: present in the registry, absent from standard and extended firmware. mic600.json defines both: save_modbus_write (HR1044, \u0022Momentary write to persist current holding register settings to inverter EEPROM\u0022) and modbus_unlock (HR0, \u0022Must write 1 before any holding register write\u0022). The legacy SPH configuration that ran on this inverter carried the same Save/Apply as save_apr - esphome/sph/components/sph10k_mode_switches_customer.yaml:13-22. Generated firmware writes HR3 and pulses nothing afterwards, which matches the observed symptom: protocol ACK, no error, no effect. This is recorded as an open finding only. Adding either primitive to this registry requires hardware validation and its own GO, and the HR1044 address collision in hr1044_dual_use must be resolved first. See #299.",
     "apr_control_status": "features.apr_control was set to false on 2026-09-09, fail-closed per CLAUDE.md section 6.10: an unevidenced capability counts as not given. There is no write evidence for HR3 before 2026-09-07, and the write attempt on that day had no effect at the inverter. The flag is not read by the generator or by any runtime code, so this is a documentation claim rather than a behaviour switch - and the claim was unsupported. Re-evaluate after the Save/Apply primitive test described in write_apply_primitive. See #299.",
     "bms_protocol": "BMS Protocol 1.24 - HR3165 is BDCDeratingMode. Under normal operation it should read 0 (Normal unrestricted). This is a BDC/BMS derating-status code, not a priority mode or customer control. Formerly named 'Battery Operation Mode'.",
     "apr_register": "HR3 = Active Power Rate (APR) limits total inverter output. Different from HR122/123 which specifically limit grid export.",
     "modbus_version_v020": "This device runs Modbus V0.20 (HR73=20), which predates Growatt protocol V1.24. Clean scan 2026-03-12 confirmed: PV string registers IR1-10 follow V1.24 layout exactly (PV total IR1-2, Vpv1 IR3, Ipv1 IR4, Ppv1 IR5-6, Vpv2 IR7, Ipv2 IR8, Ppv2 IR9-10). Battery/power flow registers (IR1000+) and energy counters (IR1044-1063) are well-mapped. Addressing: JSON uses Growatt 0-based addresses; mbpoll 1-based references are offset by +1 vs JSON addresses.",
     "unlock_sequence": "Some holding registers (HR123 ExportLimitPowerRate was once assumed to be one; the 2026-03-14 field test showed it writes without unlock \u2014 see smart_meter. HR122's requirement is not verified separately.) require a Modbus 'Unlock Sequence' password write before they can be modified. Sequence: write password to HR3136\u20133138, then write unlock trigger to HR3135. The Growatt app triggers this automatically; direct Modbus writes may be rejected without unlock. HR3165 is treated by PVAutonomy as a read-only BDC/BMS derating status, not as a supported customer write path. Registry entities: modbus_unlock_control (HR3135), password_reg_1/2/3 (HR3136\u20133138) \u2014 all tier:unsafe.",
-    "hr1102_dual_use": "HR1102 is used by two registry entities with different semantics: (1) load_first_mode_control (number, full U_WORD write, range 0\u201365535) and (2) battery_first_timeslot_1_enabled (switch, bit0 read-modify-write). Do not activate both simultaneously in the same firmware build \u2014 the full-word write would overwrite the bit0 state. Choose one per device configuration.",
+    "hr1102_dual_use": "Resolved 2026-12-01. HR1102 is the enable register of Battery First window 1 (HR1100 start, HR1101 stop): it read 1 while that window was enabled (Bench 05, Growatt server's Advanced Read and M5Stack). The former number load_first_mode_control (full-word write to HR1102) and the former enable switches on HR1102, HR1105 and HR1108, all tier unsafe, were removed. Since A-2d stage 2 (operator decisions of 2026-12-04) window 1 (HR1100-1102) is written through two numbers and one switch, like Grid First window 1; windows 2 and 3 (HR1103-1108) stay read-only sensors.",
     "scan_2026-03-12": "Physical RS485 scan completed 2026-03-12 (Slave ID 1, 9600 8N1). Confirmed: IR0=5\u2192running, IR1-2 DWORD\u21921000W PV total, IR3=6801\u2192680.1V Vpv1, IR4=14\u21921.4A Ipv1, IR5-6 DWORD\u21921005.7W Ppv1, IR7=0\u2192Vpv2=0V, IR1013=2122\u2192212.2V battery, IR1014=97\u219297% SoC, IR1029-1030\u21921070W AC output, IR1037-1038\u2192820W local load, IR1021=0W grid (self-sufficient), IR38=5000\u219250.00Hz, IR93=408\u219240.8\u00b0C inverter temp, IR1088=-20\u2192-0.020A battery current, IR1040=176\u219217.6\u00b0C battery temp, HR3=100\u2192APR 100% (FC03 register 3), HR0=1\u2192inverter running, HR73=20\u2192Modbus V0.20, HR1041=95\u2192Battery First Stop SOC=95%, HR1071=20\u2192battery SoC min grid=20%, HR1091=4996\u2192AC charge power\u22485000W. Energy counters IR1044-1063 cross-validated against M5Stack OpenInverter readings. IR113=0\u2192no export derating. HR122=0\u2192export limit disabled. Note: mbpoll uses 1-based addressing (mbpoll[n] = Growatt 0-based address n-1). JSON addresses use Growatt 0-based.",
     "battery_temp_dual": "Battery temperature appears at both IR1018 (raw=311, \u00d70.1=31.1\u00b0C) and IR1040 (raw=176, \u00d70.1=17.6\u00b0C). IR1040 confirmed by ESPHome config and scan. IR1018 may be BMS internal sensor vs. external pack sensor.",
     "ac_voltage_3phase": "3-phase AC voltages visible in scan: IR39=4124\u2192412.4V, IR43=4178\u2192417.8V, IR47=3965\u2192396.5V (all \u00d70.1, plausible L-L 400V values). Not added to registry \u2014 V0.20 address offset vs V1.24 unconfirmed. Add after second verification scan.",
