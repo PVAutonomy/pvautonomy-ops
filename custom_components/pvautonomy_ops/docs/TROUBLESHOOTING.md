@@ -98,11 +98,12 @@ the setup again and choose one of the two entries.
 
 ### ESPHome reports that it is too old
 
-> Your ESPHome version is too old. Please update to at least 2026.8.0
+> Your ESPHome version is too old. Please update to at least 2026.11.1
 
 This message comes from ESPHome, not from PVAutonomy: the generated
-configuration requires ESPHome 2026.8.0 or newer. Update the ESPHome Device
-Builder add-on, or the ESPHome command-line tool, and validate again.
+configuration requires ESPHome 2026.11.1 or newer. Update the ESPHome
+Device Builder add-on, or the ESPHome command-line tool, and validate
+again.
 
 ### USB flashing does not start from the Device Builder
 
@@ -186,6 +187,34 @@ In the options (**Configure → Relocate Device**) a relocation can stop with:
 > be resolved in a future update.
 
 Nothing has been changed in that case. Keep the current location and number.
+
+---
+
+## Changing settings
+
+### A setting goes back to its earlier value
+
+If the ESPHome log shows two warnings at that moment, the inverter refused
+the change, and the controller read the old value back. The second warning
+names the register, for example:
+
+> Modbus error function code: 0x10 register 1100 exception: 4
+
+On our test inverter this happened when Battery First window 1 was to be
+switched on while it overlapped Grid First slot 1, which was on (register
+1100, exception 4), and when Grid First slot 1 was to be switched on while
+it overlapped Battery First window 1, which was running (register 1082,
+exception 2). After a window ends, it can carry the times of the other one
+(see *Known limitations*). Check the times of both and try again.
+
+### The log shows "Frame already active … refused"
+
+> Frame already active for 1 with 2 requests pending, refused
+
+A debug line, and harmless. It can appear when you change the same setting
+several times in quick succession: two identical read-backs are already
+waiting, and ESPHome does not take a third. The read-backs already waiting
+still run after your change.
 
 ---
 

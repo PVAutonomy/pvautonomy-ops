@@ -33,9 +33,9 @@ tool. See [LOCAL-ESPHOME-SELF-BUILD.md](LOCAL-ESPHOME-SELF-BUILD.md).
 
 ### Which ESPHome version do I need?
 
-2026.8.0 or newer. The generated configuration sets this as its minimum, so
-an older ESPHome refuses to compile it. We test with 2026.8.2; for 2026.9.0
-and newer see [Known limitations](KNOWN-LIMITATIONS.md#esphome-version).
+2026.11.1 or newer. The generated configuration sets this as its minimum,
+so an older ESPHome refuses to compile it. We test with 2026.11.1; see
+[Known limitations](KNOWN-LIMITATIONS.md#esphome-version).
 
 ### Do I need an account, a key, or a PVAutonomy online service?
 

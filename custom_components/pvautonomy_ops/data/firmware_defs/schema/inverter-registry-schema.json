@@ -124,7 +124,7 @@
         "skip_updates": { "type": "integer", "minimum": 0 },
         "readback_after_write": {
           "type": "boolean",
-          "description": "Opt-in: after every write to this holding register the generator emits an on_command_sent hook that re-reads it (FC03) twice and republishes. Counters the ESPHome self-display (modbus_number.cpp publishes the written value without confirmation). Requires force_new_range to stay true. Refs #299."
+          "description": "Opt-in: after every write to this holding register the generator emits an on_command_sent hook that re-reads it (FC03) twice and republishes. Counters the ESPHome self-display (modbus_number.cpp publishes the written value without confirmation). Requires reuse_previous_range to stay false. Refs #299."
         },
         "write_sequence": { "$ref": "#/$defs/writeSequence" },
         "options": {
@@ -159,7 +159,7 @@
     },
     "writeSequence": {
       "type": "object",
-      "description": "Optional: holding registers written before and after this control's own write, in this order (A-2c). refuse_on lists conditions under which turning a switch on, or choosing a select option, sends nothing. Read by the generator to build the ESPHome write_lambda. Rules across entries are checked in tools/ci/validate_defs.py.",
+      "description": "Optional: holding registers written before and after this control's own write, in this order (A-2c). refuse_on lists conditions under which turning a switch on, or choosing a select option, sends nothing. block_on (switches only): turning the switch on writes one block from the first named number's address up to the switch's own, the numbers' values in order and then 1; turning it off still writes the switch's own register alone (B, E3 = C). Read by the generator to build the ESPHome write_lambda. Rules across entries are checked in tools/ci/validate_defs.py.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
@@ -177,6 +177,12 @@
           "type": "array",
           "minItems": 1,
           "items": { "$ref": "#/$defs/refuseRule" }
+        },
+        "block_on": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z0-9_]+$" }
         }
       }
     },
