@@ -10,8 +10,8 @@ Tested in our test setup with an Edge101 connected to a real SPH10K inverter.
 
 - **Checked with the firmware of November 2026**, built with ESPHome
   2026.8.2: the operating mode (Load First, Battery First, Grid First), and
-  Grid First slot 1 with its discharge power and stop SoC, set with *Apply*
-  and switched on and off with *Schedule Enabled*.
+  Grid First slot 1 with its times, discharge power and stop SoC, switched on
+  and off with *Schedule Enabled*.
 - **Checked with the firmware of December 2026**, built with ESPHome
   2026.11.1: reading the measurements, the settings and the Battery First
   windows; the operating mode; changing the Grid First stop SoC, its
@@ -20,16 +20,40 @@ Tested in our test setup with an Edge101 connected to a real SPH10K inverter.
   with Battery First and AC charging up to the Battery First charge stop
   SoC. Changing the Battery First charge power was accepted; its effect on
   the charging power was not measured.
+- **Checked with the firmware of this release** (December 2026, built with
+  ESPHome 2026.11.3) and its dashboard: setting the times of Battery First
+  window 1 and Grid First slot 1 on the dashboard and switching both on and
+  off; switching Grid First on while an overlapping Battery First window was
+  on, which the inverter refused; choosing Battery First or Grid First in
+  *Operating Mode*.
 - **Checked with the firmware of September 2026:** reading the measurements,
   a restart of the controller while the inverter runs, and limiting the
   output power (active power rate).
 - **Checked in spring 2026 with older firmware, not repeated since:** the
   export limit.
-- **Not checked yet:** changing the Load First settings.
+- **Not checked yet:** changing the Load First settings, and switching a
+  window off while its times are not known.
 - **AC Charge Power Limit** (disabled by default) uses register 1076, which
   version 1.24 of the Growatt Modbus protocol does not list as a setting.
   Leave it disabled. The same applies to *Grid Peak Shaving Power*
   (register 1077) in the unsafe tier.
+
+## Window 1 on the dashboard
+
+The cards *Battery First Settings* and *Grid First Settings* show window 1 the
+same way: *Schedule Enabled*, *Slot 1 Start* and *Slot 1 Stop*. This needs the
+feature level *Extended*.
+
+- **To change a window**, switch *Schedule Enabled* off, set the times and
+  switch it on again. A running window pauses while it is off.
+- **A time is written as soon as you set it.** While *Schedule Enabled* is on,
+  the times cannot be changed.
+- **The inverter changes the operating mode itself** at the window's times.
+- **If *Schedule Enabled* goes back to off**, the controller refused it (equal
+  or unknown times) or the inverter did (for example overlapping windows). No
+  message gives the reason.
+- **Start and stop must differ.** With equal times *Schedule Enabled* does not
+  switch on.
 
 ## Grid First slot
 
@@ -44,16 +68,11 @@ Tested in our test setup with an Edge101 connected to a real SPH10K inverter.
 - **After the slot the inverter runs Load First**, also when Battery First
   was selected before.
 - **Choosing Grid First in *Operating Mode* switches slot 1 on.** Outside the
-  slot the inverter runs Load First.
-- ***Schedule Enabled* acts at once**, without *Apply*.
+  slot the inverter runs Load First. With equal start and stop the choice is
+  refused.
 - **While Battery First is selected**, *Schedule Enabled* can be switched
   on if slot 1 does not overlap an enabled Battery First window. Otherwise
-  the inverter refuses it and the switch goes back off. *Apply* ends
-  Battery First and switches the Battery First window off; the inverter
-  then runs Load First until the slot starts.
-- **Start and stop must differ.** With equal times *Apply* writes nothing and
-  shows a message, *Schedule Enabled* does not switch on, and choosing Grid
-  First in *Operating Mode* is refused.
+  the inverter refuses it and the switch goes back off.
 - **Grid First windows 2 and 3 are read only.** They appear after you build
   and flash the firmware of this release.
 - **Other writers.** The Growatt app or another device on the RS485 line can
@@ -61,12 +80,11 @@ Tested in our test setup with an Edge101 connected to a real SPH10K inverter.
 
 ## Battery First windows
 
-- **Window 1 can be changed on the device page; windows 2 and 3 are read
-  only.** With the feature level *Extended*, the device page lists start,
-  stop and enable of the three Battery First windows; the dashboard does
-  not show them.
-- **Start and stop show a raw number:** hour × 256 + minute, for example
-  2851 = 11:35.
+- **The dashboard shows window 1; windows 2 and 3 are read only.** With the
+  feature level *Extended*, the device page also lists start, stop and enable
+  of the three Battery First windows.
+- **On the device page start and stop show a raw number:** hour × 256 +
+  minute, for example 2851 = 11:35.
 - **Window 1 can be enabled only with different start and stop.** With
   equal times the firmware does not switch it on.
 - **They are read about every five minutes.** A change made elsewhere shows
@@ -76,17 +94,13 @@ Tested in our test setup with an Edge101 connected to a real SPH10K inverter.
   First when the window began and back to Load First after it, without any
   action in Home Assistant.
 - **Choosing Battery First in *Operating Mode* switches window 1 on**;
-  choosing Grid First or *Apply* on the dashboard switches it off. The
-  inverter does this itself; the device page shows it within about five
-  minutes.
-- **The inverter can copy window times.** On our test inverter, when the
-  Grid First slot ended while Battery First window 1 was on, the slot took
-  over the times of window 1. When window 1 ended while the slot was on,
-  window 1 took over the times of the slot. Once, switching window 1 off
-  also changed its times, without a window ending; later tries did not
-  show this. Check the times before you switch a window on again:
-  the device page shows copied times within about five minutes, and an
-  overlap is refused.
+  choosing Grid First switches it off. The inverter does this itself; the
+  device page shows it within about five minutes.
+- **With older firmware a window could take over the other window's times**
+  when it was switched. Now each switch writes its own times along, and in our
+  test this did not happen again. Build and flash the firmware of this release
+  for that. While the times are not known, as right after a restart, switching
+  off writes only the enable.
 - **They appear after you build and flash the firmware of this release.**
 
 ## Time fields on the device page
@@ -95,15 +109,16 @@ With the feature level *Extended*, the device page shows start and stop of
 Grid First slot 1 and Battery First window 1 as raw numbers, hour × 256 +
 minute, and lets you change them. These fields are meant for experts. The
 firmware does not check the minute: one arrow step up from 15:59 (3899)
-gives 3900, which is no valid time. Set the Grid First times on the
-dashboard.
+gives 3900, which is no valid time. These fields also change a window that is
+switched on; the lock of the dashboard does not apply to them. Set the window
+times on the dashboard.
 
 ## ESPHome version
 
 The firmware of this release needs ESPHome 2026.11.1 or newer and was tested
-on hardware with 2026.11.1. Newer versions are not tested. The controller
-reads the measurements about every 10 seconds and most settings about every
-five minutes.
+on hardware with 2026.11.3. Other versions are not tested with it. The
+controller reads the measurements about every 10 seconds and most settings
+about every five minutes.
 
 - **Most SPH10K settings are read back after a change.** A switch or a
   number shows your value at once; the value read back from the inverter
@@ -155,10 +170,10 @@ describes, or you need the USB cable again.
   **Refresh device dashboard**.
 - **Refresh device dashboard shows no confirmation.** Open the device
   dashboard to see the result.
-- **Grid First schedule on a controller set up earlier under another name.**
-  If Home Assistant still lists the controller's controls under that earlier
-  name, the schedule rows of the card *Grid First Settings* stay missing or
-  unavailable, and *Apply* writes nothing and names the missing entity.
+- **Window times on a controller set up earlier under another name.** If Home
+  Assistant still lists the controller's controls under that earlier name, the
+  time rows of the cards *Battery First Settings* and *Grid First Settings*
+  stay missing or unavailable.
 - **Removing the integration leaves its dashboards in the sidebar.** The
   *Uninstall* section of [INSTALLATION.md](INSTALLATION.md#uninstall) says how
   to delete them.

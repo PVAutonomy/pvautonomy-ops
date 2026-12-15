@@ -10,6 +10,7 @@ Directive: D-OPS-FACTORY-DISCOVERY-001
 """
 import logging
 import time
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any
@@ -600,11 +601,13 @@ class ContractInputReader:
         ):
             return self._registry_cache
 
-        registry = dr.async_get(self.hass)
+        devices = dr.async_get(self.hass).devices
+        # Modern HA views yield entries directly. Only legacy mappings yield IDs.
+        entries = devices.values() if isinstance(devices, Mapping) else devices
         factory_devices: list[dict[str, Any]] = []
         production_devices: list[dict[str, Any]] = []
 
-        for device_entry in registry.devices.values():
+        for device_entry in entries:
             if device_entry.manufacturer != MANUFACTURER_PVAUTONOMY:
                 continue
 

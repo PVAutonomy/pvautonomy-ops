@@ -6,8 +6,10 @@ Currently used for:
 - Priority mode activation:
   - Load First toggle    -> select.priority_control = "Load First"
   - Battery First toggle -> select.priority_control = "Battery First"
-- Grid First Schedule Enabled draft (HR1082, slot 1)
-- Grid First commit helper (atomic activate of full draft bundle)
+- Grid First Schedule Enabled draft (HR1082, slot 1); not on the dashboard
+- Grid First commit helper behind ``activate_grid_first_draft``; not on the
+  dashboard. The start and stop it writes are those of the time entities,
+  which mirror the firmware numbers (``time.py``).
 
 This keeps the customer dashboard simple while preserving the richer
 underlying selects/numbers for diagnostics and advanced workflows.
@@ -41,6 +43,7 @@ from .helper_names import async_resolve_helper_device_names
 from .time import (
     _encode_time_to_register,
     get_grid_first_time_entity,
+    require_confirmed_slot_time,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -49,7 +52,7 @@ _PRIORITY_CONTROL_LOAD_FIRST = "Load First"
 _PRIORITY_CONTROL_BATTERY_FIRST = "Battery First"
 _GRID_FIRST_ACTIVATE = "Grid First"
 _COMMIT_SETTLE_SECONDS = 15.0
-# [A-2c E17] Apply refuses a window whose start equals its stop (operator
+# [A-2c E17] The commit refuses a window whose start equals its stop (operator
 # decision 2026-11-18). With Schedule Enabled on, such a window runs Grid
 # First for about one minute every day (M14, Bench 05). The English text is
 # the fallback; the catalogues carry it under ``exceptions``.
@@ -285,8 +288,8 @@ class PVAutonomyGridFirstScheduleEnabledDraft(SwitchEntity, RestoreEntity):
     """Draft-only switch for Grid First Schedule Enabled.
 
     This is a local draft field — toggling it does NOT write to HR1082.
-    The value is committed to the inverter atomically by the Grid First
-    Activate switch.
+    The value is committed to the inverter by the
+    ``activate_grid_first_draft`` service.
 
     A pending (dirty) draft edit and its on/off value are restored across HA
     restarts via RestoreEntity, so a manual edit is not silently reverted to
@@ -477,7 +480,7 @@ def _read_required_draft_time(
     *,
     label: str,
 ) -> dt_time:
-    """Read a required Grid First draft time from the live entity instance."""
+    """Read a required Grid First slot time from the live entity instance."""
     entity = get_grid_first_time_entity(entity_id)
     if entity is not None and entity.native_value is not None:
         return entity.native_value
@@ -515,8 +518,9 @@ async def async_commit_grid_first_draft(
 ) -> None:
     """Commit the full Grid First draft bundle to the inverter.
 
-    Manual dashboard editing is draft-only. This helper writes the full bundle
-    in Growatt-like order so the inverter sees a coherent Grid First setup.
+    The dashboard does not call this; it stays for the service of the Ops
+    Contract. This helper writes the full bundle in Growatt-like order so the
+    inverter sees a coherent Grid First setup.
     Fail-closed: a missing write target or a missing/invalid required input
     raises HomeAssistantError BEFORE any service call is issued, so no part
     of the bundle is written. A start equal to the stop raises the same way,
@@ -543,6 +547,9 @@ async def async_commit_grid_first_draft(
         priority_entity_id,
     ):
         _require_write_target(hass, target_entity_id)
+    # A time that still waits for the controller would be written back old.
+    for time_entity_id in (draft_start_entity_id, draft_stop_entity_id):
+        require_confirmed_slot_time(time_entity_id)
 
     discharge_rate = _read_required_number_state(
         hass,
