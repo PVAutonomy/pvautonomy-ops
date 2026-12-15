@@ -94,7 +94,10 @@ middle, in [LOCAL-ESPHOME-SELF-BUILD.md](LOCAL-ESPHOME-SELF-BUILD.md).
    [the releases page](https://github.com/PVAutonomy/pvautonomy-ops/releases):
    they say what changed and what to do after the update.
 2. Install the update. With HACS, it appears under **Settings → Updates** as
-   **PVAutonomy Ops**. Without HACS, replace the folder by hand as above.
+   **PVAutonomy Ops**. From Home Assistant 2026.11 on, the Home Assistant
+   Marketplace takes over the HACS entry and asks once for your consent; the
+   update appears in the same place. Without HACS, replace the folder by
+   hand as above.
 3. Restart Home Assistant.
 4. Reload the browser tab. If the setup still shows texts of the old version,
    do a hard reload (Ctrl+Shift+R, on macOS Cmd+Shift+R).

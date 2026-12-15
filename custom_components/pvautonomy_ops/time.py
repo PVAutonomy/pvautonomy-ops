@@ -1,29 +1,39 @@
-"""PVAutonomy Ops time draft entities for Grid First.
+"""PVAutonomy Ops time entities for window 1 of Battery First and Grid First.
 
-Expose Grid First slot times as native Home Assistant time entities.
-These are draft-only — editing a time does NOT immediately write to
-the inverter. The draft is committed to the inverter atomically by the
-``activate_grid_first_draft`` service via
-``custom_components.pvautonomy_ops.switch.async_commit_grid_first_draft``.
+Expose the slot start and stop as native Home Assistant time entities. Each
+one mirrors its firmware number. A change is written to that number at once,
+and only while the window's Schedule Enabled switch is off; switching the
+window on writes start, stop and enable together (firmware).
+
+Changes of one field are written one after the other, in the order of the
+calls, and each returns only when the number reports its value. Number and
+switch are the entity IDs built from the device name (Ops Contract); before
+every write and at every confirmation they are checked against the entity
+registry of the bound device, with the dashboard's rule (#279).
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import time as dt_time
-from time import monotonic
 from weakref import WeakValueDictionary
 
 from homeassistant.components.time import TimeEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .const import DOMAIN
-from .dashboard_builder import load_registry
+from .dashboard_builder import (
+    _firmware_entity_id,
+    _load_entity_id_map,
+    load_registry,
+)
 from .entity_cleanup import (
     cleanup_previous_helper_entities,
     cleanup_unsupported_wrapper_entities,
@@ -33,18 +43,44 @@ from .helper_names import async_resolve_helper_device_names
 
 _LOGGER = logging.getLogger(__name__)
 
+# No limit on parallel calls: the entity queues its inputs itself and has to
+# know of every one that waits.
+PARALLEL_UPDATES = 0
+
 _TIME_ENTITY_SUFFIX = "_time"
 _SOURCE_ENTITY_SUFFIX = "_device"
-_GRID_FIRST_SLOT_TIME_METRICS: tuple[str, ...] = (
+_SLOT_TIME_METRICS: tuple[str, ...] = (
     "grid_first_timeslot_1_start",
     "grid_first_timeslot_1_stop",
+    "battery_first_timeslot_1_start",
+    "battery_first_timeslot_1_stop",
 )
-_TIME_ENTITY_ICONS: dict[str, str] = {
-    "grid_first_timeslot_1_start": "mdi:clock-start",
-    "grid_first_timeslot_1_stop": "mdi:clock-end",
-}
-_COMMIT_SETTLE_SECONDS = 15.0
-_TIME_ENTITY_INSTANCES: "WeakValueDictionary[str, PVAutonomyGridFirstSlotTimeEntity]" = (
+# Refusals of a time change. The English text is the fallback; the catalogues
+# carry it under ``exceptions``.
+_TK_SCHEDULE_ENABLED_ON = "slot_times_schedule_enabled_on"
+_SCHEDULE_ENABLED_ON_MSG = "Switch Schedule Enabled off to change the times."
+_TK_SCHEDULE_ENABLED_UNAVAILABLE = "slot_times_schedule_enabled_unavailable"
+_SCHEDULE_ENABLED_UNAVAILABLE_MSG = (
+    "Schedule Enabled is not available. The times were not changed."
+)
+_TK_ENTITY_MISMATCH = "slot_times_entity_mismatch"
+_ENTITY_MISMATCH_MSG = (
+    "The time was not changed: the entity IDs of this window in Home Assistant "
+    "do not match the controller."
+)
+# How long a change waits for the number to report the written value.
+_CONFIRM_TIMEOUT_SECONDS = 10.0
+_TK_NOT_CONFIRMED = "slot_times_not_confirmed"
+_NOT_CONFIRMED_MSG = (
+    "The controller did not confirm the time. Check it before you switch "
+    "Schedule Enabled on."
+)
+_TK_CONFIRMATION_PENDING = "slot_times_confirmation_pending"
+_CONFIRMATION_PENDING_MSG = (
+    "A time is still waiting for the controller. Nothing was written. "
+    "Try again in a moment."
+)
+_TIME_ENTITY_INSTANCES: "WeakValueDictionary[str, PVAutonomySlotTimeEntity]" = (
     WeakValueDictionary()
 )
 
@@ -90,7 +126,7 @@ async def async_setup_entry(
 
     if not has_battery:
         _LOGGER.info(
-            "Skipping Grid First time entities for entry %s "
+            "Skipping slot time entities for entry %s "
             "(features.battery_storage=False, device=%s)",
             entry.entry_id[:8],
             device_name,
@@ -115,8 +151,8 @@ async def async_setup_entry(
 
     async_add_entities(
         [
-            PVAutonomyGridFirstSlotTimeEntity(hass, entry, device_name, metric)
-            for metric in _GRID_FIRST_SLOT_TIME_METRICS
+            PVAutonomySlotTimeEntity(hass, entry, device_name, metric)
+            for metric in _SLOT_TIME_METRICS
         ],
         True,
     )
@@ -210,22 +246,59 @@ def _should_delay_partial_time_write(
     return incoming.minute == 0 and incoming.hour != 0
 
 
-def get_grid_first_time_entity(entity_id: str) -> "PVAutonomyGridFirstSlotTimeEntity | None":
-    """Return the live Grid First draft time entity instance if available."""
+def get_grid_first_time_entity(entity_id: str) -> "PVAutonomySlotTimeEntity | None":
+    """Return the live slot time entity instance if available."""
     return _TIME_ENTITY_INSTANCES.get(entity_id)
 
 
-class PVAutonomyGridFirstSlotTimeEntity(TimeEntity):
-    """Draft time entity for Grid First Slot 1.
+def require_confirmed_slot_time(entity_id: str) -> None:
+    """Raise while a change of this time entity runs or waits its turn.
 
-    This entity stores a local draft time value. Editing the time in
-    the dashboard does NOT immediately write to the inverter. The draft
-    is committed atomically by the ``activate_grid_first_draft`` service.
+    Until then the firmware number may still hold the previous time.
+    """
+    entity = get_grid_first_time_entity(entity_id)
+    if entity is not None and entity.awaiting_confirmation:
+        raise _refusal(_CONFIRMATION_PENDING_MSG, _TK_CONFIRMATION_PENDING)
 
-    On first load, the entity reads the current inverter value from the
-    backing ESPHome number entity so the user sees what is currently set.
-    After the user edits the value, the draft diverges from the live
-    register until the next ``activate_grid_first_draft`` call.
+
+def _refusal(message: str, translation_key: str) -> HomeAssistantError:
+    """A translated error; ``message`` is the English fallback."""
+    return HomeAssistantError(
+        message, translation_domain=DOMAIN, translation_key=translation_key
+    )
+
+
+def _register_value(state) -> int | None:
+    """The register value of a number state, ``None`` without one."""
+    if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
+        return None
+    try:
+        return int(round(float(state.state)))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+class _PendingWrite:
+    """The write that waits for the number to report ``target``."""
+
+    def __init__(self, target: int) -> None:
+        self.target = target
+        # True: confirmed. False: given up.
+        self.done: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+
+    def finish(self, result: bool) -> None:
+        if not self.done.done():
+            self.done.set_result(result)
+
+
+class PVAutonomySlotTimeEntity(TimeEntity):
+    """Start or stop of window 1, Battery First or Grid First.
+
+    The value is the firmware number's, read as hour * 256 + minute. A number
+    that is missing, ``unknown``, ``unavailable`` or not the one the entity
+    registry knows for this register makes the entity unavailable. A number
+    that is no valid time leaves it available with an unknown value, so that
+    the user can correct it.
     """
 
     _attr_entity_category = EntityCategory.CONFIG
@@ -238,28 +311,35 @@ class PVAutonomyGridFirstSlotTimeEntity(TimeEntity):
         device_name: str,
         metric: str,
     ) -> None:
-        """Initialize the draft time entity."""
+        """Initialize the slot time entity."""
+        window, edge = metric.rsplit("_", 1)
         self.hass = hass
         self._entry_id = entry.entry_id
         self._metric = metric
         self._device_name = device_name
         self._source_entity_id = f"number.{device_name}_{metric}{_SOURCE_ENTITY_SUFFIX}"
+        self._enable_reg_id = f"{window}_enabled"
+        self._enable_entity_id = (
+            f"switch.{device_name}_{self._enable_reg_id}{_SOURCE_ENTITY_SUFFIX}"
+        )
+        # Writes of this field, one at a time and in the order of the calls.
+        self._write_lock = asyncio.Lock()
+        self._inputs = 0  # running or waiting their turn
+        self._removals = 0
+        self._pending: _PendingWrite | None = None
         self.entity_id = f"time.{device_name}_{metric}{_TIME_ENTITY_SUFFIX}"
         self._attr_unique_id = f"{device_name}_{metric}{_TIME_ENTITY_SUFFIX}"
         self._attr_suggested_object_id = f"{device_name}_{metric}{_TIME_ENTITY_SUFFIX}"
         self._attr_translation_key = f"{metric}{_TIME_ENTITY_SUFFIX}"
-        self._attr_icon = _TIME_ENTITY_ICONS.get(metric)
+        self._attr_icon = "mdi:clock-start" if edge == "start" else "mdi:clock-end"
         self._attr_native_value: dt_time | None = None
         self._attr_available = False
-        self._draft_dirty = False
-        self._pending_commit_value: dt_time | None = None
-        self._pending_commit_until = 0.0
 
     async def async_added_to_hass(self) -> None:
-        """Load initial value from the live inverter register."""
+        """Load the value of the firmware number and follow its changes."""
         await super().async_added_to_hass()
         _TIME_ENTITY_INSTANCES[self.entity_id] = self
-        self._sync_from_source_if_clean()
+        self._sync_from_source()
         self.async_on_remove(
             async_track_state_change_event(
                 self.hass,
@@ -271,84 +351,144 @@ class PVAutonomyGridFirstSlotTimeEntity(TimeEntity):
     async def async_will_remove_from_hass(self) -> None:
         """Remove this entity from the runtime lookup table."""
         _TIME_ENTITY_INSTANCES.pop(self.entity_id, None)
+        self._removals += 1
+        if self._pending is not None:
+            self._pending.finish(False)
         await super().async_will_remove_from_hass()
+
+    @property
+    def awaiting_confirmation(self) -> bool:
+        """True while any change of this field runs or waits its turn."""
+        return self._inputs > 0
 
     @callback
     def _handle_source_state_change(self, event) -> None:
-        """Track live register updates while no local draft edit is pending."""
-        if self._sync_from_source_if_clean():
+        """Mirror a change of the firmware number and confirm a waiting write."""
+        if self._sync_from_source():
             self.async_write_ha_state()
+        self._confirm(_register_value(event.data.get("new_state")))
 
-    def _sync_from_source_if_clean(self) -> bool:
-        """Sync from the live register when no local draft edit is pending."""
-        if self._draft_dirty:
-            return False
-        state = self.hass.states.get(self._source_entity_id)
-        if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
-            changed = self._attr_available or self._attr_native_value is not None
-            self._attr_available = False
-            self._attr_native_value = None
-            return changed
-        try:
-            raw_value = int(round(float(state.state)))
-        except (TypeError, ValueError):
-            changed = self._attr_available or self._attr_native_value is not None
-            self._attr_available = False
-            self._attr_native_value = None
-            return changed
-        decoded = _decode_register_to_time(raw_value)
-        if decoded is None:
-            changed = self._attr_available or self._attr_native_value is not None
-            self._attr_available = False
-            self._attr_native_value = None
-            return changed
+    def _confirm(self, reported: int | None) -> None:
+        """End the waiting write when the number reports its value.
 
-        now = monotonic()
-        if (
-            self._pending_commit_value is not None
-            and now < self._pending_commit_until
-            and decoded != self._pending_commit_value
-        ):
-            return False
-
-        if decoded == self._pending_commit_value or now >= self._pending_commit_until:
-            self._pending_commit_value = None
-
-        changed = (self._attr_available != (decoded is not None)) or (
-            self._attr_native_value != decoded
+        A number that no longer belongs to this register at that moment
+        confirms nothing: the write ends with an error.
+        """
+        pending = self._pending
+        if pending is None or reported != pending.target:
+            return
+        pending.finish(
+            self._is_registered_as("number", self._metric, self._load_map())
         )
-        self._attr_available = decoded is not None
-        self._attr_native_value = decoded
+
+    def _is_registered_as(
+        self,
+        domain: str,
+        reg_id: str,
+        entity_id_map: dict[tuple[str, str], str] | None,
+    ) -> bool:
+        """True when the ID built for ``reg_id`` is that register's entity.
+
+        False when the registry of the bound device has the built ID under
+        another name, or the expected name under another ID. Without a bound
+        device or a hit the built ID applies. A renamed ID is not followed.
+        """
+        built = f"{domain}.{self._device_name}_{reg_id}{_SOURCE_ENTITY_SUFFIX}"
+        return (
+            _firmware_entity_id(self._device_name, reg_id, domain, entity_id_map)
+            == built
+        )
+
+    def _load_map(self) -> dict[tuple[str, str], str] | None:
+        return _load_entity_id_map(
+            self.hass, self._device_name, entry_id=self._entry_id
+        )
+
+    def _sync_from_source(self) -> bool:
+        """Take over the firmware number; return True when something changed."""
+        raw_value = _register_value(self.hass.states.get(self._source_entity_id))
+        available = raw_value is not None and self._is_registered_as(
+            "number", self._metric, self._load_map()
+        )
+        value = _decode_register_to_time(raw_value) if available else None
+        changed = (self._attr_available, self._attr_native_value) != (available, value)
+        self._attr_available = available
+        self._attr_native_value = value
         return changed
 
     async def async_update(self) -> None:
-        """Periodic update: re-sync from source only if no user edit pending."""
-        self._sync_from_source_if_clean()
+        """Periodic re-sync from the firmware number."""
+        self._sync_from_source()
 
     async def async_set_value(self, value: dt_time) -> None:
-        """Store the user's edited time as a local draft (no Modbus write).
+        """Write the time to the firmware number while the window is off.
 
-        The draft stays local until ``activate_grid_first_draft`` commits it.
+        A call waits until the earlier ones of this field are confirmed or
+        have failed. When it is its turn: with Schedule Enabled on, or without
+        a state of that switch, nothing is written and the user sees why. The
+        same when the number or the switch is not the registered one. Returns
+        when the number reports the written value; raises without such a
+        report within ``_CONFIRM_TIMEOUT_SECONDS``, and without writing when
+        the entity was removed meanwhile.
         """
-        self._attr_available = True
-        self._attr_native_value = dt_time(hour=value.hour, minute=value.minute)
-        self._draft_dirty = True
-        self._pending_commit_value = None
-        self._pending_commit_until = 0.0
-        self.async_write_ha_state()
-        _LOGGER.debug(
-            "Grid First draft time set: %s = %02d:%02d (not yet written to inverter)",
-            self.entity_id,
-            value.hour,
-            value.minute,
-        )
+        removals = self._removals
+        # Counted before the first await, so that the service sees it.
+        self._inputs += 1
+        try:
+            async with self._write_lock:
+                if removals != self._removals:
+                    raise _refusal(_NOT_CONFIRMED_MSG, _TK_NOT_CONFIRMED)
+                self._require_writable()
+                target = _encode_time_to_register(value)
+                # Set before the write: the report may arrive during the call.
+                pending = self._pending = _PendingWrite(target)
+                try:
+                    await self.hass.services.async_call(
+                        "number",
+                        "set_value",
+                        {"entity_id": self._source_entity_id, "value": target},
+                        blocking=True,
+                    )
+                    self._confirm(
+                        _register_value(
+                            self.hass.states.get(self._source_entity_id)
+                        )
+                    )
+                    # ``wait`` leaves the future alone and passes a
+                    # cancellation on.
+                    await asyncio.wait(
+                        {pending.done}, timeout=_CONFIRM_TIMEOUT_SECONDS
+                    )
+                    if not pending.done.done() or not pending.done.result():
+                        raise _refusal(_NOT_CONFIRMED_MSG, _TK_NOT_CONFIRMED)
+                finally:
+                    self._pending = None
+        finally:
+            self._inputs -= 1
+
+    def _require_writable(self) -> None:
+        """Raise unless number and switch are registered and the window off."""
+        entity_id_map = self._load_map()
+        if not self._is_registered_as("number", self._metric, entity_id_map):
+            if self._sync_from_source():
+                self.async_write_ha_state()
+            raise _refusal(_ENTITY_MISMATCH_MSG, _TK_ENTITY_MISMATCH)
+        state = None
+        if self._is_registered_as("switch", self._enable_reg_id, entity_id_map):
+            state = self.hass.states.get(self._enable_entity_id)
+        enabled = None if state is None else state.state
+        if enabled == "on":
+            raise _refusal(_SCHEDULE_ENABLED_ON_MSG, _TK_SCHEDULE_ENABLED_ON)
+        if enabled != "off":
+            raise _refusal(
+                _SCHEDULE_ENABLED_UNAVAILABLE_MSG, _TK_SCHEDULE_ENABLED_UNAVAILABLE
+            )
 
     def mark_committed(self, value: dt_time | None = None) -> None:
-        """Called after activate_grid_first writes the draft to the inverter."""
-        self._draft_dirty = False
-        if value is not None:
-            self._attr_native_value = value
-            self._attr_available = True
-            self._pending_commit_value = value
-            self._pending_commit_until = monotonic() + _COMMIT_SETTLE_SECONDS
+        """Called by ``activate_grid_first_draft`` after its writes.
+
+        The entity keeps mirroring the firmware number; ``value`` is not taken
+        over.
+        """
+        self._sync_from_source()
         self.async_write_ha_state()

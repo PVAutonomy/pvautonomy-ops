@@ -889,14 +889,15 @@ _READBACK_BUCKETS: tuple[tuple[str, str], ...] = (
 _READBACK_DELAYS_MS: tuple[int, ...] = (700, 2500)
 
 
-def _readback_lambda_block(address: int, entity_id: str) -> str:
-    """C++ for one control: re-read ``address`` twice after a write to it.
+def _readback_lambda_block(address: int, entity_id: str, timer_address: int) -> str:
+    """C++ for one control: read back twice after a write to ``address``.
 
     The ``function_code`` filter admits only FC16/FC06 (writes). The re-read is
     sent by a ``modbus_client`` action, which never fires the controllers'
     ``on_command_sent``, so it cannot re-trigger this hook.
-    The timeouts are *named* per address, so a retry of the same write
-    re-arms the pending re-read instead of stacking a second one.
+    The timeouts are *named* after ``timer_address``, so a retry of the same
+    write re-arms the pending re-read instead of stacking a second one. The
+    two addresses of a ``block_on`` block that start its read share the names.
     ``id(inverter)`` is passed as-is, never ``&id(inverter)``: ESPHome's
     lambda rewriting (``cpp_generator.py`` ``process_lambda``) replaces a bare
     ``id(x)`` for a component with the pointer variable ``x`` itself, so
@@ -905,8 +906,8 @@ def _readback_lambda_block(address: int, entity_id: str) -> str:
     return (
         f"if ((function_code == 16 || function_code == 6) && address == {address}) {{\n"
         f"  auto rb = []() {{ id(readback_{entity_id}).execute(); }};\n"
-        f"  App.scheduler.set_timeout(id(inverter), \"rb1_{address}\", {_READBACK_DELAYS_MS[0]}, rb);\n"
-        f"  App.scheduler.set_timeout(id(inverter), \"rb2_{address}\", {_READBACK_DELAYS_MS[1]}, rb);\n"
+        f"  App.scheduler.set_timeout(id(inverter), \"rb1_{timer_address}\", {_READBACK_DELAYS_MS[0]}, rb);\n"
+        f"  App.scheduler.set_timeout(id(inverter), \"rb2_{timer_address}\", {_READBACK_DELAYS_MS[1]}, rb);\n"
         f"}}\n"
     )
 
@@ -950,7 +951,9 @@ def _readback_block_script(
     entity at that position, as in :func:`_readback_script`. After the block
     ESPHome names only its start address to ``on_command_sent``, so without
     this the switch would show on until the next poll even if the inverter
-    refused the block (S13 B11-3: exception 4, enable stayed 0).
+    refused the block (S13 B11-3: exception 4, enable stayed 0). It also runs
+    after a write of the switch's register alone, which can change the block's
+    other registers on the inverter (T1-C).
     """
     publish = "\n".join(
         f"const uint8_t d{i}[2] = {{static_cast<uint8_t>(values[{i}] >> 8), "
@@ -1117,13 +1120,19 @@ def _add_readback_transactions(config: dict, registry: dict) -> None:
         raise YamlGenerationError("readback_after_write needs 'script' to be a list")
     # A write that starts at a block's first address reads the whole block back
     # in one request, also when only that first number was written: it costs
-    # no extra request and also covers the block that turning the switch on
-    # sends. That address gets no single read.
-    block_at = {members[0][0]: own_id for own_id, members in blocks}
+    # no extra request and also covers the block that the switch and a select
+    # send. A write of the switch's register alone reads the block too: the
+    # SPH10K then puts the start and stop it was last given into that window
+    # (Bench 05, 2026-12-14). Those two addresses get no single read.
+    block_of = {
+        address: (members[0][0], own_id)
+        for own_id, members in blocks
+        for address in (members[0][0], members[-1][0])
+    }
     new_scripts = [
         _readback_script(address, entity_id, controllers[0])
         for address, entity_id in hooked
-        if address not in block_at
+        if address not in block_of
     ] + [
         _readback_block_script(
             members[0][0], own_id, [ref for _a, ref in members], controllers[0]
@@ -1144,10 +1153,13 @@ def _add_readback_transactions(config: dict, registry: dict) -> None:
                 f"read-back script id '{script['id']}' is used more than once"
             )
     config["script"] = scripts + new_scripts
-    hooked = [
-        (address, f"block_{block_at[address]}" if address in block_at else entity_id)
-        for address, entity_id in hooked
-    ]
+    routes = []
+    for address, entity_id in hooked:
+        if address in block_of:
+            start, own_id = block_of[address]
+            routes.append((address, f"block_{own_id}", start))
+        else:
+            routes.append((address, entity_id, address))
     # rstrip: a body without a trailing newline renders as ``|-`` (strip
     # chomping), which is the conventional ESPHome lambda form.
     # A write fires the hook of the controller that sent it: the controller of
@@ -1156,7 +1168,8 @@ def _add_readback_transactions(config: dict, registry: dict) -> None:
     # timers live on ``inverter`` in each of them, so a second trigger re-arms
     # instead of stacking.
     body = "".join(
-        _readback_lambda_block(address, entity_id) for address, entity_id in hooked
+        _readback_lambda_block(address, entity_id, timer_address)
+        for address, entity_id, timer_address in routes
     ).rstrip("\n")
     for controller in controllers:
         controller["on_command_sent"] = {"then": [{"lambda": _LiteralStr(body)}]}
@@ -1240,6 +1253,23 @@ def _write_block_command(address: int, value_exprs: list[str]) -> str:
     )
 
 
+def _times_known(members: list[tuple[int, str]]) -> str:
+    """C++ condition: every number of a block has a value."""
+    return " && ".join(
+        f"id({ref}).has_state() && !std::isnan(id({ref}).state)" for _a, ref in members
+    )
+
+
+def _block_write(members: list[tuple[int, str]], last_expr: str) -> str:
+    """C++ that queues one block: the numbers' values, then ``last_expr``.
+
+    ``last_expr`` is the value of the switch's own register, which sits
+    directly after the numbers.
+    """
+    values = [f"static_cast<uint16_t>(std::lround(id({ref}).state))" for _a, ref in members]
+    return _write_block_command(members[0][0], values + [last_expr])
+
+
 def _block_on_members(
     own_id: str, own_address: int, ids: Any, emitted_numbers: dict[str, dict], where: str,
 ) -> list[tuple[int, str]]:
@@ -1248,7 +1278,10 @@ def _block_on_members(
     Turning such a switch on writes one block from the first number's address
     up to the switch's own address: the numbers' values, then 1 (B, E3 = C:
     the inverter took Battery First window 1 as the block HR1100-1102 while
-    Grid First ran, but refused HR1102 = 1 alone; S13, 2026-12-05). So the
+    Grid First ran, but refused HR1102 = 1 alone; S13, 2026-12-05). Turning it
+    off, and a select that writes the switch's register, send the same block
+    while the numbers have values (T1-C: after HR1082 or HR1102 alone, the
+    SPH10K puts the start and stop it was last given into that window). So the
     numbers must sit directly before the switch, in this order, each written
     as one register. Raises :class:`YamlGenerationError` otherwise.
     """
@@ -1282,11 +1315,14 @@ def _block_on_members(
 
 def _write_sequence_lambda(
     cfg_key: str, entry: dict, emitted_entry: dict, emitted: dict[str, dict[str, dict]],
+    block_switches: dict[int, tuple[str, Any]],
 ) -> str:
     """C++ body of the ``write_lambda`` for one emitted entry (A-2c GO-2b).
 
     ``emitted`` maps each generated-config key to ``{id: emitted entry}``: the
     entities that survived the tier, version and ``generator_skip`` gates.
+    ``block_switches`` maps the address of each emitted switch with
+    ``block_on`` to its id and its ``block_on``.
     Raises :class:`YamlGenerationError` for anything it cannot build exactly.
     """
     own_id = str(entry.get("id"))
@@ -1454,6 +1490,24 @@ def _write_sequence_lambda(
                 lines.append(f"if (x && !({cond})) return {{}};")
         return lines
 
+    def block_of_step(address: int, phase: str) -> list[tuple[int, str]]:
+        """The block a select's ``before`` step writes instead of one register.
+
+        Empty unless the step writes the register of an emitted switch with
+        ``block_on``.
+        """
+        if cfg_key != "select" or phase != "before" or address not in block_switches:
+            return []
+        switch_id, ids = block_switches[address]
+        members = _block_on_members(switch_id, address, ids, emitted["number"], where)
+        others = {s.get("address") for s in seq[phase] if isinstance(s, dict)}
+        for member, _ref in members:
+            if member in others:
+                raise YamlGenerationError(
+                    f"{where}: {phase} step address {member} is part of the block of '{switch_id}'"
+                )
+        return members
+
     def step_lines(phase: str) -> list[str]:
         lines: list[str] = []
         for step in seq.get(phase, []):
@@ -1501,6 +1555,20 @@ def _write_sequence_lambda(
                     return value_expr
                 return f"static_cast<uint16_t>(({zero_cond}) ? {value_expr} : 0)"
 
+            members = block_of_step(address, phase)
+
+            def command_lines(when: list[str], value_expr: str) -> list[str]:
+                """The step's write under ``when``; as a block while its times are known."""
+                single = _write_command(address, value_expr)
+                if not members:
+                    return [f"if ({' && '.join(when)}) {single}" if when else single]
+                other = f"else if ({' && '.join(when)}) " if when else "else "
+                return [
+                    f"if ({' && '.join(when + [_times_known(members)])}) "
+                    f"{_block_write(members, value_expr)}",
+                    other + single,
+                ]
+
             if sources[0] == "value_by_option":
                 mapping = step["value_by_option"]
                 if cfg_key != "select":
@@ -1513,10 +1581,9 @@ def _write_sequence_lambda(
                         f"{where}: value_by_option must give one raw value for each option"
                     )
                 for raw in raws:
-                    lines.append(
-                        " ".join(["if", f"({' && '.join([f'value == {raw}'] + conds)})",
-                                  _write_command(address, gated(str(mapping[str(raw)])))])
-                    )
+                    lines.extend(command_lines(
+                        [f"value == {raw}"] + conds, gated(str(mapping[str(raw)]))
+                    ))
                 continue
             if sources[0] == "value":
                 if not _is_u16(step["value"]):
@@ -1524,8 +1591,7 @@ def _write_sequence_lambda(
                 expr = str(step["value"])
             else:
                 expr = ref_value(step["value_from"], phase)
-            cmd = _write_command(address, gated(expr))
-            lines.append(f"if ({' && '.join(conds)}) {cmd}" if conds else cmd)
+            lines.extend(command_lines(conds, gated(expr)))
         return lines
 
     refuse = refuse_lines()
@@ -1563,16 +1629,16 @@ def _write_sequence_lambda(
     }[cfg_key]
     own_write = [_write_command(own_address, own_expr)]
     if block:
-        # Turning on writes the block; turning off still writes the own
-        # register alone (operator 2026-12-08: off does not depend on the
-        # times the firmware holds). Only turning on needs the numbers' values.
-        known = " || ".join(
+        # On and off write the block, so the window keeps its own times
+        # (operator 2026-12-14). Off does not depend on them: without a value
+        # for each number it writes the own register alone. On needs them.
+        unknown = " || ".join(
             f"!id({ref}).has_state() || std::isnan(id({ref}).state)" for _a, ref in block
         )
-        values = [f"static_cast<uint16_t>(std::lround(id({ref}).state))" for _a, ref in block]
-        checks = checks + [f"if (x && ({known})) return {{}};"]
+        checks = checks + [f"if (x && ({unknown})) return {{}};"]
         own_write = [
-            f"if (x) {_write_block_command(block[0][0], values + ['1'])}",
+            f"if (x) {_block_write(block, '1')}",
+            f"else if ({_times_known(block)}) {_block_write(block, '0')}",
             f"else {own_write[0]}",
         ]
     # No publish_state: ESPHome publishes a number and a switch itself after
@@ -1600,6 +1666,15 @@ def _add_write_sequences(config: dict, registry: dict) -> None:
             e["id"]: e for e in (bucket if isinstance(bucket, list) else [])
             if isinstance(e, dict) and e.get("id")
         }
+    raw_switches = regs.get("switches")
+    block_switches: dict[int, tuple[str, Any]] = {}
+    for entry in raw_switches if isinstance(raw_switches, list) else []:
+        if not isinstance(entry, dict):
+            continue
+        seq = entry.get("write_sequence")
+        switch = emitted["switch"].get(entry.get("id"))
+        if isinstance(seq, dict) and "block_on" in seq and switch is not None:
+            block_switches[int(switch["address"])] = (str(entry["id"]), seq["block_on"])
     for cfg_key, reg_key in _WRITE_SEQUENCE_BUCKETS:
         raw_entries = regs.get(reg_key)
         for entry in raw_entries if isinstance(raw_entries, list) else []:
@@ -1609,7 +1684,9 @@ def _add_write_sequences(config: dict, registry: dict) -> None:
             if emitted_entry is None:
                 continue
             emitted_entry["write_lambda"] = _LiteralStr(
-                _write_sequence_lambda(cfg_key, entry, emitted_entry, emitted)
+                _write_sequence_lambda(
+                    cfg_key, entry, emitted_entry, emitted, block_switches
+                )
             )
 
 

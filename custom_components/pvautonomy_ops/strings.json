@@ -264,6 +264,12 @@
       },
       "grid_first_timeslot_1_stop_time": {
         "name": "Grid First Slot 1 Stop"
+      },
+      "battery_first_timeslot_1_start_time": {
+        "name": "Battery First Slot 1 Start"
+      },
+      "battery_first_timeslot_1_stop_time": {
+        "name": "Battery First Slot 1 Stop"
       }
     }
   },
@@ -470,6 +476,21 @@
     },
     "grid_first_start_equals_stop": {
       "message": "Start and stop must differ."
+    },
+    "slot_times_schedule_enabled_on": {
+      "message": "Switch Schedule Enabled off to change the times."
+    },
+    "slot_times_schedule_enabled_unavailable": {
+      "message": "Schedule Enabled is not available. The times were not changed."
+    },
+    "slot_times_not_confirmed": {
+      "message": "The controller did not confirm the time. Check it before you switch Schedule Enabled on."
+    },
+    "slot_times_confirmation_pending": {
+      "message": "A time is still waiting for the controller. Nothing was written. Try again in a moment."
+    },
+    "slot_times_entity_mismatch": {
+      "message": "The time was not changed: the entity IDs of this window in Home Assistant do not match the controller."
     }
   }
 }

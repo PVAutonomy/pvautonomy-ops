@@ -1492,7 +1492,7 @@
         "category": "control",
         "tier": "extended",
         "risk": "medium",
-        "liability_warning": "Enables Grid First discharging for timeslot 1. Only effective when priority_control is set to Grid First and HR1070/HR1071 are configured.",
+        "liability_warning": "Enables Grid First discharging for timeslot 1. Only effective when priority_control is set to Grid First and HR1070/HR1071 are configured. Switching it on or off writes the start and stop shown together with the enable; while a time has no value yet, switching off writes the enable alone.",
         "write_policy": {
           "requires_explicit_enable": true
         },
@@ -1516,12 +1516,16 @@
                 "grid_first_timeslot_1_stop"
               ]
             }
+          ],
+          "block_on": [
+            "grid_first_timeslot_1_start",
+            "grid_first_timeslot_1_stop"
           ]
         },
         "skip_updates": 0,
         "enabled_by_default": true,
         "entity_category": "config",
-        "note": "HR1082 bit0: Grid First timeslot 1 enable. Haus-01 verified (M5Stack). Promoted from unsafe to extended after live validation on FW YBAA-100915 with Grid First + RS485 Export Limit stable (2026-04-07). This is the PVAutonomy-owned Grid First slot per POLICY-GROWATT-SPH-001 Rule 1. [EPIC-010 2026-04-07] B (operator, 2026-12-06 and 2026-12-08; E3 = C): the firmware no longer looks at the select before ON. Before B it refused ON while the select showed Battery First or had no value yet, as right after a restart. In S13 (2026-12-05), with Battery First running from window 1, the inverter took the enable when the windows did not overlap (C2) and refused it when they did (C4, exception 2). In GO-8 (2026-11-18), with Battery First set through the select, it refused the enable four times out of four (exception 2); why is not measured."
+        "note": "HR1082 bit0: Grid First timeslot 1 enable. Haus-01 verified (M5Stack). Promoted from unsafe to extended after live validation on FW YBAA-100915 with Grid First + RS485 Export Limit stable (2026-04-07). This is the PVAutonomy-owned Grid First slot per POLICY-GROWATT-SPH-001 Rule 1. [EPIC-010 2026-04-07] B (operator, 2026-12-06 and 2026-12-08; E3 = C): the firmware no longer looks at the select before ON. Before B it refused ON while the select showed Battery First or had no value yet, as right after a restart. In S13 (2026-12-05), with Battery First running from window 1, the inverter took the enable when the windows did not overlap (C2) and refused it when they did (C4, exception 2). In GO-8 (2026-11-18), with Battery First set through the select, it refused the enable four times out of four (exception 2); why is not measured. T1-C (operator, 2026-12-14): ON writes HR1080-1082 as one block (start and stop as the firmware holds them, then 1), OFF writes the block with 0, and the select priority_control writes the block with its value. While a time has no value, only OFF and the select's Load First and Battery First write HR1082 alone; Grid First is refused before any write. Measured on Bench 05, 2026-12-14: HR1082 = 0 written alone, with the window already off, put the last written Battery First start and stop into Grid First window 1. With the blocks the inverter then took HR1080-1082 with enable 1 and 0 and kept the window's times, also when the Battery First times had been written last; OFF took effect in a running window; choosing Load First in the select, with times that overlap an enabled Battery First window, was accepted. Not tried on a device: choosing Battery First or Grid First in the select with the block, and OFF while the times are unknown."
       },
       {
         "name": "Battery First Timeslot 1 Enabled",
@@ -1532,7 +1536,7 @@
         "category": "control",
         "tier": "extended",
         "risk": "medium",
-        "liability_warning": "Enables Battery First window 1 (HR1100-1101). During the window the inverter switches to Battery First by itself. Switching it on writes the start and stop shown together with the enable. Switching the enable off while the select shows Battery First also writes Load First (HR1044 = 0).",
+        "liability_warning": "Enables Battery First window 1 (HR1100-1101). During the window the inverter switches to Battery First by itself. Switching it on or off writes the start and stop shown together with the enable; while a time has no value yet, switching off writes the enable alone. Switching the enable off while the select shows Battery First also writes Load First (HR1044 = 0).",
         "write_policy": {
           "requires_explicit_enable": true
         },
@@ -1565,7 +1569,7 @@
         "skip_updates": 30,
         "enabled_by_default": true,
         "entity_category": "config",
-        "note": "HR1102 bit0: Battery First window 1 enable; it read 1 while the window was enabled (2026-12-01, Growatt server's Advanced Read and M5Stack). Operator decisions of 2026-12-04: D7 - OFF writes it off and, while the select shows Battery First, Load First; ON is refused while start equals stop. D4 - the select priority_control does not write HR1102. B (operator, 2026-12-06 and 2026-12-08; E3 = C): ON writes HR1100-1102 as one block (start and stop as the firmware holds them, then 1), OFF writes HR1102 = 0 alone. While Grid First ran, the inverter refused HR1102 = 1 alone and took the block (S13, 2026-12-05, test firmware on Bench 05). It refuses a window that overlaps an enabled Grid First window, alone or as a block (S10, S13); the firmware does not check that itself, the read-back after the block shows the inverter's answer. Read on the slow controller like HR1100 and HR1101."
+        "note": "HR1102 bit0: Battery First window 1 enable; it read 1 while the window was enabled (2026-12-01, Growatt server's Advanced Read and M5Stack). Operator decisions of 2026-12-04: D7 - OFF writes it off and, while the select shows Battery First, Load First; ON is refused while start equals stop. D4 - the select priority_control does not write HR1102. B (operator, 2026-12-06 and 2026-12-08; E3 = C): ON writes HR1100-1102 as one block (start and stop as the firmware holds them, then 1). T1-C (operator, 2026-12-14): OFF writes the block with 0, and HR1102 = 0 alone only while a time has no value. Measured on Bench 05, 2026-12-14: the inverter took the block HR1100-1102 with enable 1 and 0 and kept the window's times, also when the Grid First times had been written last; OFF took effect in a running window. That HR1102 written alone puts the last written start and stop into its window is inferred from earlier records, not measured (measured for HR1082 = 0 alone). Not tried on a device: OFF while the times are unknown. While Grid First ran, the inverter refused HR1102 = 1 alone and took the block (S13, 2026-12-05, test firmware on Bench 05). It refuses a window that overlaps an enabled Grid First window, alone or as a block (S10, S13); the firmware does not check that itself, the read-back after the block shows the inverter's answer. Read on the slow controller like HR1100 and HR1101."
       },
       {
         "name": "Battery First AC Charge Enabled",

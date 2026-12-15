@@ -310,7 +310,7 @@ def find_stale_grid_first_time_entities(
     device_name: str,
     config_entry_id: str,
 ) -> list[str]:
-    """Find stale draft time entities left by earlier Grid First experiments.
+    """Find stale slot time entities (earlier Grid First experiments, ``_time_2``).
 
     Rows of another config entry are never returned (#364).
     """
@@ -319,7 +319,13 @@ def find_stale_grid_first_time_entities(
     canonical_ids = {
         f"time.{device_name}_grid_first_timeslot_1_start_time",
         f"time.{device_name}_grid_first_timeslot_1_stop_time",
+        f"time.{device_name}_battery_first_timeslot_1_start_time",
+        f"time.{device_name}_battery_first_timeslot_1_stop_time",
     }
+    slot_prefixes = (
+        f"time.{device_name}_grid_first_timeslot_1_",
+        f"time.{device_name}_battery_first_timeslot_1_",
+    )
     generic_ids = {
         "time.grid_first_slot_1_start",
         "time.grid_first_slot_1_stop",
@@ -336,7 +342,7 @@ def find_stale_grid_first_time_entities(
         if entity_id in canonical_ids:
             continue
         if entity_id in generic_ids or (
-            entity_id.startswith(f"time.{device_name}_grid_first_timeslot_1_")
+            entity_id.startswith(slot_prefixes)
             and entity_id.endswith("_time_2")
         ):
             stale_ids.append(entity_id)
@@ -349,7 +355,7 @@ def heal_grid_first_time_entities(
     device_name: str,
     config_entry_id: str,
 ) -> CleanupResult:
-    """Delete stale Grid First time entity rows before canonical entities are added."""
+    """Delete stale slot time entity rows before canonical entities are added."""
     stale_ids = find_stale_grid_first_time_entities(hass, device_name, config_entry_id)
     if not stale_ids:
         return CleanupResult()
@@ -384,6 +390,8 @@ def find_unsupported_wrapper_entities(
         f"switch.{device_name}_grid_first_schedule_enabled_draft",
         f"time.{device_name}_grid_first_timeslot_1_start_time",
         f"time.{device_name}_grid_first_timeslot_1_stop_time",
+        f"time.{device_name}_battery_first_timeslot_1_start_time",
+        f"time.{device_name}_battery_first_timeslot_1_stop_time",
         f"switch.{device_name}_export_limit_toggle_device",  # retired orphan
     ]
     found: list[str] = []
@@ -435,6 +443,8 @@ _OWN_HELPER_SUFFIXES: tuple[tuple[str, str], ...] = (
     ("switch", "grid_first_schedule_enabled_draft"),
     ("time", "grid_first_timeslot_1_start_time"),
     ("time", "grid_first_timeslot_1_stop_time"),
+    ("time", "battery_first_timeslot_1_start_time"),
+    ("time", "battery_first_timeslot_1_stop_time"),
 )
 
 
@@ -449,7 +459,8 @@ def find_previous_helper_entities(
 
     Up to 0.5.1 the helpers took their prefix from ``selected_device``; they
     now take the device slug the dashboard uses (``helper_names.py``). Only
-    the five helper IDs are candidates, and only registry entries with
+    the helper IDs of ``_OWN_HELPER_SUFFIXES`` are candidates, and only
+    registry entries with
     ``platform == 'pvautonomy_ops'`` that belong to *config_entry_id*.
     Firmware entities, other platforms and other config entries are never
     returned.

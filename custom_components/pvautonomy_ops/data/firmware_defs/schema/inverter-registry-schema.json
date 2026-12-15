@@ -159,7 +159,7 @@
     },
     "writeSequence": {
       "type": "object",
-      "description": "Optional: holding registers written before and after this control's own write, in this order (A-2c). refuse_on lists conditions under which turning a switch on, or choosing a select option, sends nothing. block_on (switches only): turning the switch on writes one block from the first named number's address up to the switch's own, the numbers' values in order and then 1; turning it off still writes the switch's own register alone (B, E3 = C). Read by the generator to build the ESPHome write_lambda. Rules across entries are checked in tools/ci/validate_defs.py.",
+      "description": "Optional: holding registers written before and after this control's own write, in this order (A-2c). refuse_on lists conditions under which turning a switch on, or choosing a select option, sends nothing. block_on (switches only): turning the switch on writes one block from the first named number's address up to the switch's own, the numbers' values in order and then 1; turning it off writes the same block with 0 while every named number has a value, else the switch's own register alone. A select's before step that writes such a switch's register writes the block too, the step's value last, while every named number has a value (B, E3 = C; T1-C). Read by the generator to build the ESPHome write_lambda. Rules across entries are checked in tools/ci/validate_defs.py.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {

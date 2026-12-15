@@ -264,6 +264,12 @@
       },
       "grid_first_timeslot_1_stop_time": {
         "name": "Grid First Fenster 1 Stop"
+      },
+      "battery_first_timeslot_1_start_time": {
+        "name": "Battery First Fenster 1 Start"
+      },
+      "battery_first_timeslot_1_stop_time": {
+        "name": "Battery First Fenster 1 Stop"
       }
     }
   },
@@ -470,6 +476,21 @@
     },
     "grid_first_start_equals_stop": {
       "message": "Start und Stopp müssen verschieden sein."
+    },
+    "slot_times_schedule_enabled_on": {
+      "message": "Zum Ändern der Zeiten „Schedule Enabled“ ausschalten."
+    },
+    "slot_times_schedule_enabled_unavailable": {
+      "message": "„Schedule Enabled“ ist nicht verfügbar. Die Zeiten wurden nicht geändert."
+    },
+    "slot_times_not_confirmed": {
+      "message": "Der Controller hat die Zeit nicht bestätigt. Bitte prüfen, bevor du ‚Schedule Enabled‘ einschaltest."
+    },
+    "slot_times_confirmation_pending": {
+      "message": "Eine Zeit wartet noch auf den Controller. Es wurde nichts geschrieben. Bitte gleich noch einmal versuchen."
+    },
+    "slot_times_entity_mismatch": {
+      "message": "Die Zeit wurde nicht geändert: Die Entitäts-IDs dieses Fensters in Home Assistant passen nicht zum Controller."
     }
   }
 }
