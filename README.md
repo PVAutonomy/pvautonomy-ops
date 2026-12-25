@@ -25,7 +25,8 @@ Checked there:
 - With the firmware of this release, built with ESPHome 2026.11.3, and its
   dashboard: setting the times of Battery First window 1 and Grid First
   slot 1 on the dashboard and switching both on and off; choosing Battery
-  First or Grid First in the operating mode
+  First or Grid First in the operating mode; with Home Assistant 2026.12.2,
+  the notification that names why *Schedule Enabled* did not switch on
 - With the earlier firmware of December 2026 (ESPHome 2026.11.1): reading
   the measurements (PV, AC output, battery, grid, load and energy counters),
   the settings and the Battery First windows; the operating mode (Load First,
