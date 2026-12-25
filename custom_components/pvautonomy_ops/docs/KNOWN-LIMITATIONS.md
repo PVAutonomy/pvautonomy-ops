@@ -25,7 +25,9 @@ Tested in our test setup with an Edge101 connected to a real SPH10K inverter.
   window 1 and Grid First slot 1 on the dashboard and switching both on and
   off; switching Grid First on while an overlapping Battery First window was
   on, which the inverter refused; choosing Battery First or Grid First in
-  *Operating Mode*.
+  *Operating Mode*. With Home Assistant 2026.12.2: the notification that
+  names why *Schedule Enabled* did not switch on, for an overlapping window
+  and for equal start and stop.
 - **Checked with the firmware of September 2026:** reading the measurements,
   a restart of the controller while the inverter runs, and limiting the
   output power (active power rate).
@@ -49,9 +51,11 @@ feature level *Extended*.
 - **A time is written as soon as you set it.** While *Schedule Enabled* is on,
   the times cannot be changed.
 - **The inverter changes the operating mode itself** at the window's times.
-- **If *Schedule Enabled* goes back to off**, the controller refused it (equal
-  or unknown times) or the inverter did (for example overlapping windows). No
-  message gives the reason.
+- **If *Schedule Enabled* goes back to off**, a notification in Home
+  Assistant names the reason within about 10 seconds: equal or unknown times,
+  or an overlap with the other window while that one is on. The reason is
+  worked out from the times Home Assistant shows; for any other refusal it
+  says only that the inverter refused.
 - **Start and stop must differ.** With equal times *Schedule Enabled* does not
   switch on.
 
@@ -70,9 +74,9 @@ feature level *Extended*.
 - **Choosing Grid First in *Operating Mode* switches slot 1 on.** Outside the
   slot the inverter runs Load First. With equal start and stop the choice is
   refused.
-- **While Battery First is selected**, *Schedule Enabled* can be switched
-  on if slot 1 does not overlap an enabled Battery First window. Otherwise
-  the inverter refuses it and the switch goes back off.
+- **While Load First or Battery First is selected**, *Schedule Enabled* can
+  be switched on if slot 1 does not overlap an enabled Battery First window.
+  Otherwise the inverter refuses it and the switch goes back off.
 - **Grid First windows 2 and 3 are read only.** They appear after you build
   and flash the firmware of this release.
 - **Other writers.** The Growatt app or another device on the RS485 line can
@@ -94,8 +98,10 @@ feature level *Extended*.
   First when the window began and back to Load First after it, without any
   action in Home Assistant.
 - **Choosing Battery First in *Operating Mode* switches window 1 on**;
-  choosing Grid First switches it off. The inverter does this itself; the
-  device page shows it within about five minutes.
+  choosing Grid First switches it off. The inverter does this itself;
+  measured on our test inverter in December 2026; the device page shows it
+  within about five minutes. Outside the window, *Operating Mode* keeps
+  showing Load First.
 - **With older firmware a window could take over the other window's times**
   when it was switched. Now each switch writes its own times along, and in our
   test this did not happen again. Build and flash the firmware of this release

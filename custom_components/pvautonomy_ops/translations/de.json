@@ -489,6 +489,30 @@
     "slot_times_confirmation_pending": {
       "message": "Eine Zeit wartet noch auf den Controller. Es wurde nichts geschrieben. Bitte gleich noch einmal versuchen."
     },
+    "window_refused_title": {
+      "message": "{window} nicht eingeschaltet"
+    },
+    "window_name_battery_first": {
+      "message": "Battery-First-Fenster 1"
+    },
+    "window_name_grid_first": {
+      "message": "Grid-First-Slot 1"
+    },
+    "window_refused_unavailable": {
+      "message": "Der Controller hat nicht geantwortet. Prüfen, ob er online ist, dann erneut versuchen."
+    },
+    "window_refused_times_unknown": {
+      "message": "Die Zeiten sind noch nicht bekannt, etwa kurz nach einem Neustart des Controllers. Einige Minuten warten, dann erneut versuchen."
+    },
+    "window_refused_equal_times": {
+      "message": "Start und Stopp sind beide {start}. Verschiedene Zeiten einstellen, dann „Schedule Enabled“ einschalten."
+    },
+    "window_refused_overlap": {
+      "message": "Es überschneidet sich mit {other} ({other_start}–{other_stop}), das eingeschaltet ist. Der Wechselrichter nimmt nur Fenster an, die sich nicht überschneiden. Zeiten ändern oder {other} ausschalten."
+    },
+    "window_refused_refused": {
+      "message": "Der Wechselrichter hat abgelehnt. Die Zeiten beider Fenster und das ESPHome-Log prüfen."
+    },
     "slot_times_entity_mismatch": {
       "message": "Die Zeit wurde nicht geändert: Die Entitäts-IDs dieses Fensters in Home Assistant passen nicht zum Controller."
     }

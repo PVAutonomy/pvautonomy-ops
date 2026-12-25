@@ -1,8 +1,8 @@
 {
   "$schema": "schema/defs-manifest-schema.json",
-  "defs_version": "1.21.1",
+  "defs_version": "1.21.2",
   "schema_version": "1.5.1",
-  "registry_index_version": "1.14.1",
+  "registry_index_version": "1.14.2",
   "base_version": "1.5.0",
   "esphome_min_version": "2026.11.1",
   "generated": "2026-12-14",
