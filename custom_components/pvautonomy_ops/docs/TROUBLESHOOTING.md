@@ -203,9 +203,13 @@ names the register, for example:
 On our test inverter this happened when Battery First window 1 was to be
 switched on while it overlapped Grid First slot 1, which was on (register
 1100, exception 4), and when Grid First slot 1 was to be switched on while
-it overlapped Battery First window 1, which was running (register 1082,
-exception 2). After a window ends, it can carry the times of the other one
-(see *Known limitations*). Check the times of both and try again.
+it overlapped Battery First window 1, which was running (register 1080,
+exception 4, with the firmware of December 2026; with older firmware register
+1082, exception 2). With older firmware, a window could take over the times of
+the other one when it was switched; see
+[Known limitations](KNOWN-LIMITATIONS.md#battery-first-windows). Check the
+times of both and try again. For *Schedule Enabled*, a notification in Home
+Assistant also names the reason.
 
 ### The log shows "Frame already active … refused"
 

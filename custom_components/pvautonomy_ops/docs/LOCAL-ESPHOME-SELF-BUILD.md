@@ -13,8 +13,7 @@ firmware for you, so the manual steps below are the path, not a workaround.
 - ESPHome **≥ 2026.11.1** — the generated device YAML writes settings with
   ESPHome's Modbus write helpers, which 2026.8 does not have, reads most
   SPH10K settings back after a change, and paces Modbus via
-  `modbus.turnaround_time`; it has been compiled and tested on hardware
-  with 2026.11.1. See
+  `modbus.turnaround_time`. The versions tested on hardware are in
   [Known limitations](KNOWN-LIMITATIONS.md#esphome-version).
 - The ESPHome Device Builder add-on — the wizard writes the device YAML into the
   directory it manages, so you no longer need file access for the YAML itself.
@@ -311,8 +310,8 @@ While the controller is online you need no USB cable.
    adopting the controller is for a first setup; an update needs neither.
    Your entries in `secrets.yaml` stay as they are.
 7. Back in the Device Builder: ⋮ → **Validate**, then ⋮ → **Install**, and
-   choose the option that installs wirelessly. The build takes longer than
-   usual, because archiving removed the earlier build files.
+   choose the option that installs wirelessly. The build can take longer
+   than usual, because archiving removed the earlier build files.
 8. When the controller is back, rebuild its dashboard: **PVAutonomy** in the
    sidebar → **Maintenance** → **Refresh device dashboard**.
 

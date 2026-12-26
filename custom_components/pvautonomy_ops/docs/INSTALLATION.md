@@ -22,7 +22,7 @@ status, license and security policy:
 | Controller | DFRobot Edge101 (DFR0886) |
 | Inverter | Growatt SPH10K or Growatt MIC600 (see below) |
 | Home Assistant | with the **ESPHome Device Builder** add-on, or the ESPHome command-line tool on a computer to which you copy the device configuration and its four `secrets.yaml` entries (see the self-build guide, step 9) |
-| ESPHome | **2026.11.1 or newer** — the generated device configuration requires it. Tested with 2026.11.1; see [Known limitations](KNOWN-LIMITATIONS.md#esphome-version) |
+| ESPHome | **2026.11.1 or newer** — the generated device configuration requires it. The tested versions are in [Known limitations](KNOWN-LIMITATIONS.md#esphome-version) |
 | Browser | a Chromium-based browser (Chrome, Edge, Chromium, Brave) if you flash from the Device Builder |
 | Cable | a USB **data** cable for the first flash |
 | Network | a 2.4 GHz Wi-Fi network — the controller has no 5 GHz radio |
@@ -95,12 +95,19 @@ middle, in [LOCAL-ESPHOME-SELF-BUILD.md](LOCAL-ESPHOME-SELF-BUILD.md).
    they say what changed and what to do after the update.
 2. Install the update. With HACS, it appears under **Settings → Updates** as
    **PVAutonomy Ops**. From Home Assistant 2026.11 on, the Home Assistant
-   Marketplace takes over the HACS entry and asks once for your consent; the
-   update appears in the same place. Without HACS, replace the folder by
-   hand as above.
+   Marketplace takes over the HACS entry and asks for your consent on first
+   use; the update appears in the same place. Without HACS, replace the
+   folder by hand as above.
 3. Restart Home Assistant.
 4. Reload the browser tab. If the setup still shows texts of the old version,
    do a hard reload (Ctrl+Shift+R, on macOS Cmd+Shift+R).
+
+A release marked *Pre-release* on the releases page appears as an update
+only while the **Pre-release** switch of PVAutonomy Ops is on. With the
+Home Assistant Marketplace you find it on the device page of
+**PVAutonomy Ops** (**Settings → Devices & services → Devices**), under
+**Configuration**. If the switch is missing, enable the **Pre-release**
+entity first, then turn it on. Regular releases appear without it.
 
 An update of the integration does not change the firmware on your controller.
 If a release needs new firmware, its release notes say so, and you rebuild

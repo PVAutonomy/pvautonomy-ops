@@ -56,7 +56,7 @@ def mask_key(key: str | None) -> str:
     Present is distinguished from empty/missing, which is safe and useful
     and reveals nothing about the key's value.
 
-    >>> mask_key("K556Qm9wxN49LKkNIzTbdrR2lToHz9N3bss8XQ0TaO0=")
+    >>> mask_key("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=")
     '<redacted>'
     >>> mask_key("")
     '<empty>'

@@ -7,9 +7,9 @@ window on writes start, stop and enable together (firmware).
 
 Changes of one field are written one after the other, in the order of the
 calls, and each returns only when the number reports its value. Number and
-switch are the entity IDs built from the device name (Ops Contract); before
-every write and at every confirmation they are checked against the entity
-registry of the bound device, with the dashboard's rule (#279).
+switch are the entity IDs built from the device name (Ops Contract). Before
+each write both are checked against the bound device's entity registry with
+the dashboard's rule (#279). Confirmation checks only the number.
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ from .entity_cleanup import (
     heal_grid_first_time_entities,
 )
 from .helper_names import async_resolve_helper_device_names
+from .window_refusal import async_watch_windows
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -68,7 +69,7 @@ _ENTITY_MISMATCH_MSG = (
     "The time was not changed: the entity IDs of this window in Home Assistant "
     "do not match the controller."
 )
-# How long a change waits for the number to report the written value.
+# Shared budget for the service call and the number's report.
 _CONFIRM_TIMEOUT_SECONDS = 10.0
 _TK_NOT_CONFIRMED = "slot_times_not_confirmed"
 _NOT_CONFIRMED_MSG = (
@@ -156,6 +157,7 @@ async def async_setup_entry(
         ],
         True,
     )
+    async_watch_windows(hass, entry, device_name)
 
 
 def _is_legacy_yaml_import_entry(entry: ConfigEntry) -> bool:
@@ -426,10 +428,11 @@ class PVAutonomySlotTimeEntity(TimeEntity):
         A call waits until the earlier ones of this field are confirmed or
         have failed. When it is its turn: with Schedule Enabled on, or without
         a state of that switch, nothing is written and the user sees why. The
-        same when the number or the switch is not the registered one. Returns
-        when the number reports the written value; raises without such a
-        report within ``_CONFIRM_TIMEOUT_SECONDS``, and without writing when
-        the entity was removed meanwhile.
+        same when the number or the switch is not the registered one, or
+        when the entity was removed while queued. The service call and the
+        number's confirmation share one ``_CONFIRM_TIMEOUT_SECONDS`` deadline.
+        After cancellation or timeout a late report can still change the
+        value shown and used when switching the window on.
         """
         removals = self._removals
         # Counted before the first await, so that the service sees it.
@@ -443,24 +446,19 @@ class PVAutonomySlotTimeEntity(TimeEntity):
                 # Set before the write: the report may arrive during the call.
                 pending = self._pending = _PendingWrite(target)
                 try:
-                    await self.hass.services.async_call(
-                        "number",
-                        "set_value",
-                        {"entity_id": self._source_entity_id, "value": target},
-                        blocking=True,
-                    )
-                    self._confirm(
-                        _register_value(
-                            self.hass.states.get(self._source_entity_id)
+                    async with asyncio.timeout(_CONFIRM_TIMEOUT_SECONDS):
+                        await self.hass.services.async_call(
+                            "number",
+                            "set_value",
+                            {"entity_id": self._source_entity_id, "value": target},
+                            blocking=True,
                         )
-                    )
-                    # ``wait`` leaves the future alone and passes a
-                    # cancellation on.
-                    await asyncio.wait(
-                        {pending.done}, timeout=_CONFIRM_TIMEOUT_SECONDS
-                    )
-                    if not pending.done.done() or not pending.done.result():
-                        raise _refusal(_NOT_CONFIRMED_MSG, _TK_NOT_CONFIRMED)
+                        state = self.hass.states.get(self._source_entity_id)
+                        self._confirm(_register_value(state))
+                        if not await pending.done:
+                            raise _refusal(_NOT_CONFIRMED_MSG, _TK_NOT_CONFIRMED)
+                except TimeoutError:
+                    raise _refusal(_NOT_CONFIRMED_MSG, _TK_NOT_CONFIRMED) from None
                 finally:
                     self._pending = None
         finally:

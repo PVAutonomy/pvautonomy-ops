@@ -489,6 +489,30 @@
     "slot_times_confirmation_pending": {
       "message": "A time is still waiting for the controller. Nothing was written. Try again in a moment."
     },
+    "window_refused_title": {
+      "message": "{window} not switched on"
+    },
+    "window_name_battery_first": {
+      "message": "Battery First window 1"
+    },
+    "window_name_grid_first": {
+      "message": "Grid First slot 1"
+    },
+    "window_refused_unavailable": {
+      "message": "The controller did not answer. Check that it is online, then try again."
+    },
+    "window_refused_times_unknown": {
+      "message": "The times are not known yet, for example right after a restart of the controller. Wait a few minutes, then try again."
+    },
+    "window_refused_equal_times": {
+      "message": "Start and stop are both {start}. Set different times, then switch Schedule Enabled on."
+    },
+    "window_refused_overlap": {
+      "message": "It overlaps {other} ({other_start}–{other_stop}), which is on. The inverter accepts only windows that do not overlap. Change the times or switch {other} off."
+    },
+    "window_refused_refused": {
+      "message": "The inverter refused it. Check the times of both windows and the ESPHome log."
+    },
     "slot_times_entity_mismatch": {
       "message": "The time was not changed: the entity IDs of this window in Home Assistant do not match the controller."
     }

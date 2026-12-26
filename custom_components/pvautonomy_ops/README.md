@@ -45,7 +45,7 @@ of the distribution repository.
    [docs/INSTALLATION.md](docs/INSTALLATION.md).
 2. Add the integration and choose **Set up a new controller**.
 3. Build and flash the firmware yourself with ESPHome 2026.11.1 or newer
-   (tested with 2026.11.1; see
+   (for the tested versions, see
    [Known limitations](docs/KNOWN-LIMITATIONS.md#esphome-version)) —
    [docs/LOCAL-ESPHOME-SELF-BUILD.md](docs/LOCAL-ESPHOME-SELF-BUILD.md).
 4. Add the integration again and choose **Adopt a running controller**.
